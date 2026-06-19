@@ -1,0 +1,6 @@
+# Work ops git identity — account TBD.
+# When ready: set email/key, copy to ~/.gitconfig-work-ops, uncomment includeIf in ~/.gitconfig.
+#
+# [user]
+#	name = Robin Bryce
+#	email = TBD

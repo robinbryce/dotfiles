@@ -1,0 +1,5 @@
+[core]
+	sshCommand = ssh -i ~/.ssh/id_justgames -o IdentitiesOnly=yes
+[user]
+	name = Robin Bryce
+	email = robin@justgames.io

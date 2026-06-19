@@ -1,0 +1,14 @@
+source_up_if_exists
+PATH_add $HOME/bin
+
+export EDITOR='NVIM_APPNAME=nv nvim'
+
+# other env's
+# - always load .secret first
+dotenv_if_exists .env.secret
+# - load .local after .secret so it can use the secrets
+dotenv_if_exists .env.local
+
+# other env's
+# - load .last after everything
+dotenv_if_exists .env.last

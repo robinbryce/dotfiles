@@ -1,7 +1,14 @@
-brew install pyenv
-brew install task
+#!/usr/bin/env bash
+# macOS prerequisite pointers — does not install packages automatically.
+set -euo pipefail
 
-CFLAGS="-I$(brew --prefix readline)/include -I$(brew --prefix openssl)/include -I$(xcrun --show-sdk-path)/usr/include" \
-LDFLAGS="-L$(brew --prefix readline)/lib -L$(brew --prefix openssl)/lib" \
-PYTHON_CONFIGURE_OPTS=--enable-unicode=ucs2 \
-pyenv install -v 3.6.8
+cat <<'EOF'
+macOS bootstrap (manual):
+
+  1. Xcode Command Line Tools: xcode-select --install
+  2. Homebrew: https://brew.sh
+  3. Clone dotfiles and run: ~/dotfiles/install.sh --profile macos
+  4. Tools (brew or mise): direnv, neovim, tmux, git, mise
+
+See README.md for full checklist.
+EOF

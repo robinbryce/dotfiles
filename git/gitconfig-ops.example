@@ -1,0 +1,7 @@
+# Personal ops git identity (robin0f7 GitHub account).
+# install.sh --with-ops-git copies to ~/.gitconfig-ops and enables includeIf.
+# Set email to your robin0f7 GitHub noreply or verified ops address.
+
+[user]
+	name = Robin Bryce
+	email = CHANGE_ME_robin0f7@users.noreply.github.com

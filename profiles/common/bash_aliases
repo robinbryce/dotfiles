@@ -1,0 +1,10 @@
+# Portable aliases — all profiles.
+
+alias nv='NVIM_APPNAME=nv nvim'
+alias nvf='NVIM_APPNAME=nvf nvim'
+alias nvi='NVIM_APPNAME=nvi nvim'
+alias ta='task -s'
+
+alias sessions='tmux list-sessions'
+alias endses='tmux kill-session -t'
+alias newses='tmux new-session -A -s'

@@ -1,0 +1,2 @@
+PATH_add ~/.deno/bin
+use_nvm 20

@@ -1,0 +1,31 @@
+# POSIX shell baseline — sourced by home/.bashrc for all profiles.
+
+case $- in
+*i*) ;;
+*) return ;;
+esac
+
+HISTCONTROL=ignoreboth
+shopt -s histappend
+HISTSIZE=1000
+HISTFILESIZE=2000
+shopt -s checkwinsize
+
+[ -x /usr/bin/lesspipe ] && eval "$(SHELL=/bin/sh lesspipe)"
+
+if [ -d "$HOME/.local/bin" ]; then
+  case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+  esac
+fi
+
+_DOTFILES_COMMON="${DOTFILES_ROOT}/profiles/common"
+if [ -f "$_DOTFILES_COMMON/bash_aliases" ]; then
+  . "$_DOTFILES_COMMON/bash_aliases"
+fi
+
+# direnv must be last among common hooks (grill Q6)
+if command -v direnv >/dev/null 2>&1; then
+  eval "$(direnv hook bash)"
+fi

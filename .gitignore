@@ -1,0 +1,9 @@
+.DS_Store
+*.swp
+*~
+
+# Machine-local (never commit)
+config/dotfiles/local.sh
+
+# Optional ops gitconfig copy (created from example by install.sh)
+home/.gitconfig-ops

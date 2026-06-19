@@ -1,0 +1,3 @@
+# Linux laptop extras.
+
+alias k9hoy='k9s --context hoy-1' 2>/dev/null || true

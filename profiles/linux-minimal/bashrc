@@ -1,0 +1,6 @@
+# linux-minimal: no extra toolchains beyond profiles/common.
+
+_LINUX_MIN="${DOTFILES_ROOT}/profiles/linux-minimal"
+if [ -f "$_LINUX_MIN/bash_aliases" ]; then
+  . "$_LINUX_MIN/bash_aliases"
+fi

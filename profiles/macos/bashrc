@@ -1,0 +1,50 @@
+# macOS developer toolchains — guarded so missing tools do not break login.
+
+_MACOS="${DOTFILES_ROOT}/profiles/macos"
+if [ -f "$_MACOS/bash_aliases" ]; then
+  . "$_MACOS/bash_aliases"
+fi
+
+# rustup
+[ -f "$HOME/wb/.cargo/env" ] && . "$HOME/wb/.cargo/env"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+# pyenv (legacy wb layout)
+if command -v pyenv >/dev/null 2>&1; then
+  export PYENV_ROOT="${PYENV_ROOT:-$HOME/wb/.pyenv}"
+  if [ -d "$PYENV_ROOT" ]; then
+    alias brew='env PATH="${PATH//$(pyenv root)\/shims:/}" brew'
+    eval "$(pyenv init -)"
+  fi
+fi
+
+# Google Cloud SDK
+if [ -f "$HOME/wb/google/google-cloud-sdk/path.bash.inc" ]; then
+  . "$HOME/wb/google/google-cloud-sdk/path.bash.inc"
+fi
+if [ -f "$HOME/wb/google/google-cloud-sdk/completion.bash.inc" ]; then
+  . "$HOME/wb/google/google-cloud-sdk/completion.bash.inc"
+fi
+
+# nvm
+export NVM_DIR="${NVM_DIR:-$HOME/.config/nvm}"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+  . "$NVM_DIR/nvm.sh"
+  if command -v nvm >/dev/null 2>&1; then
+    PNPM_HOME="$NVM_DIR/versions/node/$(nvm version)/bin"
+    case ":$PATH:" in
+    *":$PNPM_HOME:"*) ;;
+    *) export PATH="$PNPM_HOME:$PATH" ;;
+    esac
+  fi
+  [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+fi
+
+# foundry, deno, mise
+[ -d "$HOME/.foundry/bin" ] && export PATH="$PATH:$HOME/.foundry/bin"
+[ -f "$HOME/.deno/env" ] && . "$HOME/.deno/env"
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate bash)"
+fi
+
+export FLIPT="${FLIPT:-$HOME/Dev/justgames/code/flip-tools/taskfiles}"

@@ -1,1 +1,109 @@
-# dotfiles
+# Dotfiles
+
+Shell, tmux, direnv, and git config for macOS and Linux. See [CONTEXT.md](CONTEXT.md)
+for terminology and [docs/adr/0001-dotfiles-configuration-model.md](docs/adr/0001-dotfiles-configuration-model.md)
+for design decisions.
+
+Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
+
+## Get going from zero
+
+### New Mac (personal or work)
+
+1. **Xcode CLT:** `xcode-select --install`
+2. **Homebrew:** [brew.sh](https://brew.sh)
+3. **Clone dotfiles:**
+   ```bash
+   git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
+   ~/dotfiles/install.sh --profile macos
+   ```
+4. **Tools** (install via Homebrew or [mise](https://mise.jdx.dev/getting-started.html)):
+
+   | Tool | Install | Profiles |
+   |------|---------|----------|
+   | git | `brew install git` | all |
+   | bash | default on macOS | all |
+   | [direnv](https://direnv.net/docs/installation.html) | `brew install direnv` | macos, linux |
+   | [Neovim](https://github.com/neovim/neovim/releases) | `brew install neovim` | macos, linux |
+   | [tmux](https://github.com/tmux/tmux/wiki/Installing) | `brew install tmux` | macos, linux |
+   | [TPM](https://github.com/tmux-plugins/tpm) | `git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm` | macos, linux |
+   | mise | `brew install mise` | macos, linux |
+
+5. **SSH keys** → GitHub
+6. **Local overrides:** edit `~/.config/dotfiles/local.sh` (created from example on first install)
+   - Set `DOTFILES_ROLE=personal-dev` or `work-dev`
+   - Default git email is already `robinbryce@gmail.com` on all Macs
+7. **Optional ops git:** `~/dotfiles/install.sh --profile macos --with-ops-git`  
+   Clones ops repos under `~/Dev/tooling/ops/` with `robin0f7` identity
+
+### New Linux box
+
+**SSH / minimal (default auto on Linux):**
+
+```bash
+git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
+~/dotfiles/install.sh
+```
+
+Auto selects profile `linux-minimal`. Set `DOTFILES_ROLE=ssh-host` in `local.sh`.
+
+**Full laptop:**
+
+```bash
+git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
+~/dotfiles/install.sh --profile linux
+```
+
+Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via your distro.
+
+## The model (six-month reminder)
+
+1. **Two repos:** `dotfiles` (this repo) + [neovim-configs](https://github.com/robinbryce/neovim-configs)
+2. **Profile** (capability tier): `macos` | `linux` | `linux-minimal` — stored in `~/.config/dotfiles/profile`
+3. **Machine role** (why this host exists): `DOTFILES_ROLE` in `~/.config/dotfiles/local.sh` (never committed). Wired by `profiles/common/machine-role.sh`: `personal-dev` → default `cursor` uses `~/.cursor-personal`; `work-dev` → `~/.cursor-justgames` + justgames git include. **nvf** API keys still use startup cwd vs `~/Dev/justgames` only.
+4. **Tooling root:** `~/Dev/tooling/` — neovim worktrees, ops repos, future shared tools
+5. **Neovim profiles:** `NVIM_APPNAME=nv|nvf|nvi` → `~/.config/{nv,nvf,nvi}`
+6. **Secrets:** project `.env.secret` via direnv — not in dotfiles
+7. **Shell entry:** single `~/.bashrc` sources `~/dotfiles/profiles/{common,profile}/`
+8. **Next:** [chezmoi](https://chezmoi.io/) when ready; template only ops/work-ops git stubs
+
+### Git identity matrix
+
+| Context | Email | Directory / config |
+|---------|-------|-------------------|
+| **Default** (all profiles, roles, hosts) | robinbryce@gmail.com | `home/.gitconfig` |
+| Personal ops | robin0f7 (set in ops example) | `~/Dev/tooling/ops/` |
+| Work ops | TBD | `~/Dev/tooling/work-ops/` |
+| Just Games | robin@justgames.io | `~/Dev/justgames/` |
+| Neovim configs | default | `~/Dev/tooling/neovim/` |
+
+### Directory layout
+
+```
+~/dotfiles/
+├── install.sh
+├── home/           # symlinked into $HOME by install.sh
+├── profiles/       # common + macos | linux | linux-minimal
+├── git/            # optional includeIf fragments
+└── config/dotfiles/local.sh.example
+```
+
+## Maintenance
+
+```bash
+cd ~/dotfiles && git pull && ./install.sh --profile macos
+cd ~/Dev/tooling/neovim/neovim-configs && git pull
+```
+
+Commit changes normally in each repo. Legacy `checkpoint-dotfiles.sh` is retired.
+
+## Chezmoi (later)
+
+When migrating: `chezmoi init` from this layout. Template only ops/work-ops stubs — default
+email stays plain text. See [machine differences](https://chezmoi.io/user-guide/manage-machine-to-machine-differences/).
+
+## References
+
+- [direnv hook](https://direnv.net/docs/hook.html)
+- [NVIM_APPNAME](https://neovim.io/doc/user/starting.html#%24NVIM_APPNAME)
+- [GNU Stow](https://github.com/jellydn/dotfiles/blob/master/docs/STOW.md) — optional future

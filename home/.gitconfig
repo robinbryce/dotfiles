@@ -1,0 +1,31 @@
+[url "ssh://git@github.com/datatrails/"]
+	insteadOf = https://github.com/datatrails/
+[url "ssh://git@github.com/polysensus/"]
+	insteadOf = https://github.com/polysensus/
+
+[robin]
+	bryce = robinbryce@gmail.com
+
+[user]
+	email = robinbryce@gmail.com
+	name = Robin Bryce
+
+[init]
+	defaultBranch = main
+
+[safe]
+	directory = /avid
+
+[filter "lfs"]
+	required = true
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+
+# Optional fragments — enable via install.sh --with-ops-git or local.sh:
+# [includeIf "gitdir:~/Dev/tooling/ops/"]
+#	path = ~/.gitconfig-ops
+# [includeIf "gitdir:~/Dev/tooling/work-ops/"]
+#	path = ~/.gitconfig-work-ops
+# [includeIf "gitdir:~/Dev/justgames/"]
+#	path = ~/.gitconfig-justgames

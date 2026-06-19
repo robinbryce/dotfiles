@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Symlink dotfiles into $HOME. Idempotent; safe to re-run after git pull.
+set -euo pipefail
+
+DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROFILE="auto"
+WITH_OPS_GIT=false
+SKIP_NEOVIM=false
+
+usage() {
+  cat <<'EOF'
+usage: install.sh [options]
+
+  --profile macos|linux|linux-minimal|auto   default: auto
+  --with-ops-git                            enable ~/Dev/tooling/ops/ identity
+  --skip-neovim                             skip bin/install-neovim.sh
+  -h, --help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profile)
+      PROFILE="${2:?}"
+      shift 2
+      ;;
+    --with-ops-git)
+      WITH_OPS_GIT=true
+      shift
+      ;;
+    --skip-neovim)
+      SKIP_NEOVIM=true
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+resolve_profile() {
+  if [[ "$PROFILE" != "auto" ]]; then
+    echo "$PROFILE"
+    return
+  fi
+  case "$(uname -s)" in
+    Darwin) echo "macos" ;;
+    Linux) echo "linux-minimal" ;;
+    *) echo "linux-minimal" ;;
+  esac
+}
+
+PROFILE="$(resolve_profile)"
+case "$PROFILE" in
+  macos | linux | linux-minimal) ;;
+  *)
+    echo "invalid profile: $PROFILE" >&2
+    exit 1
+    ;;
+esac
+
+echo "dotfiles: $DOTFILES_ROOT"
+echo "profile:  $PROFILE"
+
+mkdir -p "$HOME/.config/dotfiles"
+printf '%s\n' "$PROFILE" >"$HOME/.config/dotfiles/profile"
+
+if [[ ! -f "$HOME/.config/dotfiles/local.sh" ]]; then
+  cp "$DOTFILES_ROOT/config/dotfiles/local.sh.example" "$HOME/.config/dotfiles/local.sh"
+  echo "created ~/.config/dotfiles/local.sh from example"
+fi
+
+link_file() {
+  local src="$1" dest="$2"
+  mkdir -p "$(dirname "$dest")"
+  if [[ -L "$dest" ]]; then
+    ln -sfn "$src" "$dest"
+    echo "linked $dest -> $src"
+    return 0
+  fi
+  if [[ -e "$dest" ]]; then
+    local backup="${dest}.pre-dotfiles-$(date +%Y%m%d)"
+    if [[ ! -e "$backup" ]]; then
+      mv "$dest" "$backup"
+      echo "backed up $dest -> $backup"
+    else
+      echo "skip $dest (exists; backup already present)" >&2
+      return 1
+    fi
+  fi
+  ln -sfn "$src" "$dest"
+  echo "linked $dest -> $src"
+}
+
+link_file "$DOTFILES_ROOT/home/.bashrc" "$HOME/.bashrc"
+link_file "$DOTFILES_ROOT/home/.envrc" "$HOME/.envrc"
+link_file "$DOTFILES_ROOT/home/.gitconfig" "$HOME/.gitconfig"
+
+if [[ "$PROFILE" == "linux-minimal" ]]; then
+  link_file "$DOTFILES_ROOT/profiles/linux-minimal/tmux.conf" "$HOME/.tmux.conf"
+else
+  link_file "$DOTFILES_ROOT/home/.tmux.conf" "$HOME/.tmux.conf"
+fi
+
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  link_file "$DOTFILES_ROOT/home/.bash_profile" "$HOME/.bash_profile"
+fi
+
+if $WITH_OPS_GIT; then
+  mkdir -p "$HOME/Dev/tooling/ops"
+  cp "$DOTFILES_ROOT/git/gitconfig-ops.example" "$HOME/.gitconfig-ops"
+  git config --global includeIf.gitdir:"$HOME/Dev/tooling/ops/".path "$HOME/.gitconfig-ops"
+  echo "enabled personal ops git identity for ~/Dev/tooling/ops/"
+fi
+
+if ! $SKIP_NEOVIM; then
+  DOTFILES_PROFILE="$PROFILE" "$DOTFILES_ROOT/bin/install-neovim.sh"
+fi
+
+cat <<EOF
+
+Install complete (profile=$PROFILE).
+
+Next steps:
+  - new shell: exec bash -l
+  - macOS: brew, direnv, mise — see README.md
+  - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+  - edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE, optional git includes)
+
+EOF

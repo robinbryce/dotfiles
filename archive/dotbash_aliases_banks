@@ -1,0 +1,36 @@
+#https://www.lazyvim.org/plugins/formatting alias jitmux='tmux new-session -t jitsuin -s jitsuin -c ~/jitsuin\; split-window -h \; split-window -v \; split-window -h \;'
+# minimal, no ai, markdown and basics
+alias doppler_stage2='doppler run -c stg_stage-2 -p flip-deploy -- '
+alias nv='NVIM_APPNAME=nv nvim'
+alias ta='task -s'
+alias devx='task -s -t ~/Dev/personal/devx/Taskfile.yml'
+alias flip='task -s -t ~/Dev/justgames/code/flip-tools/Taskfile.yml'
+alias cursor-justgames='cursor --user-data-dir /Users/robin/.cursor-justgames'
+alias cursor-personal='cursor --user-data-dir /Users/robin/.cursor-personal'
+
+alias sessions='tmux list-sessions'
+alias endses='tmux kill-session -t'
+alias newses='tmux new-session -A -s'
+
+# journal shorts
+#alias joclean='rm ~/.local/state/nv/swap/%Users%robin%Desktopersonal%journal*'
+alias joclean='rm ~/.local/state/nv/swap/%Users%robin%Dev%*journal*.md'
+# AI/Coppilot
+eval "$(gh copilot alias -- bash)"
+alias git?='ghcs -t git'
+alias gh?='ghcs -t gh'
+alias ??='ghcs -t shell'
+alias explain='ghce'
+
+# fullstack + web3, typescrypt, tailwind, svelte, solidity, hardhat, vite, foundry-fs
+alias nvf='NVIM_APPNAME=nvf nvim'
+alias nvgo='NVIM_APPNAME=nvgo nvim'
+alias ops-bootstrap='curl -sL https://raw.githubusercontent.com/polysensus/ops-bootstrap/refs/heads/main/Taskfile.yml | task -s -t -'
+
+# helm & k9s
+alias k9hoy='k9s --context hoy-1'
+
+# tmux
+alias devmux='tmuxinator start main'
+alias muxper='tmuxinator start personal'
+alias ipadmux='tmuxinator start ipad'

@@ -1,0 +1,26 @@
+# macOS-only aliases.
+
+alias doppler_stage2='doppler run -c stg_stage-2 -p flip-deploy -- '
+alias devx='task -s -t ~/Dev/personal/devx/Taskfile.yml'
+alias flip='task -s -t ~/Dev/justgames/code/flip-tools/Taskfile.yml'
+alias cursor-justgames='cursor --user-data-dir "$HOME/.cursor-justgames"'
+alias cursor-personal='cursor --user-data-dir "$HOME/.cursor-personal"'
+
+alias joclean='rm "$HOME"/.local/state/nv/swap/%Users%robin%Dev%*journal*.md 2>/dev/null; true'
+
+if command -v gh >/dev/null 2>&1; then
+  eval "$(gh copilot alias -- bash 2>/dev/null)" || true
+fi
+alias git?='ghcs -t git'
+alias gh?='ghcs -t gh'
+alias ??='ghcs -t shell'
+alias explain='ghce'
+
+alias nvgo='NVIM_APPNAME=nvgo nvim'
+alias ops-bootstrap='curl -sL https://raw.githubusercontent.com/polysensus/ops-bootstrap/refs/heads/main/Taskfile.yml | task -s -t -'
+
+alias k9hoy='k9s --context hoy-1'
+
+alias devmux='tmuxinator start main'
+alias muxper='tmuxinator start personal'
+alias ipadmux='tmuxinator start ipad'
