@@ -34,7 +34,16 @@ clone_or_update() {
     return
   fi
   mkdir -p "$NVIM_ROOT"
-  git clone "$REPO_URL" "$main_repo"
+  if ! git clone "$REPO_URL" "$main_repo" 2>/dev/null; then
+    local https_url="${REPO_URL/#git@github.com:/https://github.com/}"
+    https_url="${https_url%.git}.git"
+    if [[ "$https_url" == https://github.com/*.git ]]; then
+      echo "SSH clone failed; trying HTTPS: $https_url" >&2
+      git clone "$https_url" "$main_repo"
+    else
+      return 1
+    fi
+  fi
 }
 
 repoint_worktree_gitdir() {

@@ -8,6 +8,22 @@ elif [ -x /usr/local/bin/brew ]; then
   eval "$(/usr/local/bin/brew shellenv)"
 fi
 
+# Homebrew keg-only GNU tools (see Brewfile / bootstrap-macos.sh)
+if command -v brew >/dev/null 2>&1; then
+  _brew_prefix="$(brew --prefix)"
+  for _brew_bin in \
+    "$_brew_prefix/opt/gnu-sed/libexec/gnubin" \
+    "$_brew_prefix/opt/gettext/bin"; do
+    if [ -d "$_brew_bin" ]; then
+      case ":$PATH:" in
+      *":$_brew_bin:"*) ;;
+      *) export PATH="$_brew_bin:$PATH" ;;
+      esac
+    fi
+  done
+  unset _brew_prefix _brew_bin
+fi
+
 if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then
   . "$HOME/.bashrc"
 fi

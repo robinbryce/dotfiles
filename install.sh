@@ -129,7 +129,7 @@ Install complete (profile=$PROFILE).
 
 Next steps:
   - new shell: exec bash -l
-  - macOS: brew, direnv, mise — see README.md
+  - macOS from zero: ~/dotfiles/bin/bootstrap-macos.sh (brew, bash 5, ~/Dev layout)
   - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
   - edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE, optional git includes)
 

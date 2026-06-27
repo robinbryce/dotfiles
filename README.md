@@ -10,31 +10,46 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 
 ### New Mac (personal or work)
 
-1. **Xcode CLT:** `xcode-select --install`
-2. **Homebrew:** [brew.sh](https://brew.sh)
-3. **Clone dotfiles:**
+1. **Clone dotfiles** (HTTPS if SSH keys are not set up yet):
+
    ```bash
    git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
-   ~/dotfiles/install.sh --profile macos
    ```
-4. **Tools** (install via Homebrew or [mise](https://mise.jdx.dev/getting-started.html)):
 
-   | Tool | Install | Profiles |
-   |------|---------|----------|
-   | git | `brew install git` | all |
-   | bash | default on macOS | all |
-   | [direnv](https://direnv.net/docs/installation.html) | `brew install direnv` | macos, linux |
-   | [Neovim](https://github.com/neovim/neovim/releases) | `brew install neovim` | macos, linux |
-   | [tmux](https://github.com/tmux/tmux/wiki/Installing) | `brew install tmux` | macos, linux |
-   | [TPM](https://github.com/tmux-plugins/tpm) | `git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm` | macos, linux |
-   | mise | `brew install mise` | macos, linux |
+2. **One-shot bootstrap** (Xcode CLT, Homebrew, Brewfile tools, bash 5 login shell,
+   `~/Dev` layout, dotfile symlinks, neovim-configs):
 
-5. **SSH keys** → GitHub
-6. **Local overrides:** edit `~/.config/dotfiles/local.sh` (created from example on first install)
+   ```bash
+   ~/dotfiles/setup-macos.sh
+   ```
+
+   Equivalent: `~/dotfiles/bin/bootstrap-macos.sh`
+
+   Preview only: `~/dotfiles/setup-macos.sh --dry-run`
+
+3. **SSH keys** → GitHub
+
+4. **Local overrides:** edit `~/.config/dotfiles/local.sh` (created on first install)
    - Set `DOTFILES_ROLE=personal-dev` or `work-dev`
    - Default git email is already `robinbryce@gmail.com` on all Macs
-7. **Optional ops git:** `~/dotfiles/install.sh --profile macos --with-ops-git`  
-   Clones ops repos under `~/Dev/tooling/ops/` with `robin0f7` identity
+
+5. **Optional ops git:** `~/dotfiles/setup-macos.sh --with-ops-git`  
+   Enables `robin0f7` identity under `~/Dev/tooling/ops/`
+
+6. **tmux TPM** (once):
+
+   ```bash
+   git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+   ```
+
+### Brewfile packages
+
+Installed via `brew bundle` during bootstrap:
+
+`bash`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
+`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `tmux`, `wget`, `yq`
+
+Edit [Brewfile](Brewfile) and re-run bootstrap or `brew bundle`.
 
 ### New Linux box
 
@@ -80,11 +95,21 @@ Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via y
 ### Directory layout
 
 ```
+~/Dev/
+├── tooling/
+│   ├── neovim/       # neovim-configs worktrees (nv, nvf, nvi)
+│   ├── ops/          # personal ops repos
+│   └── work-ops/     # future work-ops account
+├── justgames/code/   # employer checkouts (work-dev)
+└── personal/         # personal projects
+
 ~/dotfiles/
-├── install.sh
-├── home/           # symlinked into $HOME by install.sh
-├── profiles/       # common + macos | linux | linux-minimal
-├── git/            # optional includeIf fragments
+├── setup-macos.sh    # thin wrapper → bin/bootstrap-macos.sh
+├── install.sh        # symlinks only (Linux or re-run after pull)
+├── Brewfile
+├── home/             # symlinked into $HOME by install.sh
+├── profiles/         # common + macos | linux | linux-minimal
+├── git/              # optional includeIf fragments
 └── config/dotfiles/local.sh.example
 ```
 
@@ -94,6 +119,8 @@ Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via y
 cd ~/dotfiles && git pull && ./install.sh --profile macos
 cd ~/Dev/tooling/neovim/neovim-configs && git pull
 ```
+
+After changing Brewfile: `brew bundle` or re-run `setup-macos.sh --skip-clt --skip-brew --skip-shell`.
 
 Commit changes normally in each repo. Legacy `checkpoint-dotfiles.sh` is retired.
 
