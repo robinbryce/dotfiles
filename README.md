@@ -104,7 +104,7 @@ Defers **Cursor.app** unless you pass `--install-ide`.
 | Tool | Install | Personality split |
 |------|---------|-------------------|
 | Claude Code | Homebrew cask `claude-code` | `CLAUDE_CONFIG_DIR` → `~/.claude-{personal,justgames}` |
-| Cursor Agent | Homebrew cask `cursor-cli` (macOS) | `agent login`; work `CURSOR_API_KEY` from project direnv |
+| Cursor Agent | Official install script (links cursor-cli cask if present) | `agent login`; work `CURSOR_API_KEY` from project direnv |
 | Cursor IDE | Optional `--install-ide` | `--user-data-dir` → `~/.cursor-{personal,justgames}` |
 
 Shell wrappers in [profiles/common/agents.sh](profiles/common/agents.sh):
@@ -121,6 +121,18 @@ nvim `nvf` (startup cwd vs `~/Dev/justgames`) continue to own keys per tree.
 ~/dotfiles/bin/agents-bootstrap.sh --update
 ~/dotfiles/bin/agents-bootstrap.sh --install-ide   # optional Cursor.app
 ```
+
+**macOS Gatekeeper (`merkle-tree-napi.darwin-arm64.node` popup):** known Cursor Agent
+issue — the native module is not notarized. `agents-bootstrap.sh` strips quarantine
+after install; if popups persist:
+
+```bash
+xattr -rd com.apple.quarantine ~/.local/share/cursor-agent
+xattr -rd com.apple.quarantine /opt/homebrew/Caskroom/cursor-cli 2>/dev/null
+agent login
+```
+
+Or: System Settings → Privacy & Security → Allow Anyway after the first blocked run.
 
 ### New Linux box
 

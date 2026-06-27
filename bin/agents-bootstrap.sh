@@ -98,6 +98,28 @@ link_cursor_agent_binaries() {
   echo "linked agent + cursor-agent -> $src"
 }
 
+strip_cursor_agent_quarantine() {
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    return 0
+  fi
+  local dir node_file
+  for dir in \
+    /opt/homebrew/Caskroom/cursor-cli \
+    /usr/local/Caskroom/cursor-cli \
+    "$HOME/.local/share/cursor-agent"; do
+    [[ -e "$dir" ]] || continue
+    echo "Removing macOS quarantine from $dir ..."
+    run xattr -rd com.apple.quarantine "$dir" 2>/dev/null || true
+  done
+  while IFS= read -r node_file; do
+    [[ -n "$node_file" ]] || continue
+    run xattr -d com.apple.quarantine "$node_file" 2>/dev/null || true
+  done <<EOF
+$(find "$HOME/.local/share/cursor-agent" /opt/homebrew/Caskroom/cursor-cli /usr/local/Caskroom/cursor-cli \
+  -name 'merkle-tree-napi*.node' 2>/dev/null)
+EOF
+}
+
 ensure_cursor_agent() {
   ensure_local_bin_path
 
@@ -128,6 +150,7 @@ ensure_cursor_agent() {
 
   # cursor-cli cask does not add itself to PATH — always ensure ~/.local/bin links.
   link_cursor_agent_binaries 2>/dev/null || true
+  strip_cursor_agent_quarantine
 
   if $UPDATE; then
     if command -v agent >/dev/null 2>&1; then
