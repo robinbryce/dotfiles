@@ -53,7 +53,7 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 Installed via `brew bundle` during bootstrap:
 
 `bash`, `cmux`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
-`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup-init`, `tmux`, `wget`, `yq`
+`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`, `tmux`, `wget`, `yq`
 
 Edit [Brewfile](Brewfile) and re-run bootstrap or `brew bundle`.
 
@@ -65,7 +65,7 @@ versions per repo, and managers track community conventions:
 | Stack | Manager | Homebrew | Per-repo pin |
 |-------|---------|----------|--------------|
 | Go, Node, Bun, pnpm, Foundry | [mise](https://mise.jdx.dev) | `mise` | `mise.toml` |
-| Rust | [rustup](https://rustup.rs) | `rustup-init` | `rust-toolchain.toml` |
+| Rust | [rustup](https://rustup.rs) | `rustup` | `rust-toolchain.toml` |
 
 `languages-bootstrap.sh` links global defaults from
 [config/languages/mise.toml](config/languages/mise.toml), installs Rust stable,

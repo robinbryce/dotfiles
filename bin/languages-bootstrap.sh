@@ -17,7 +17,7 @@ usage: languages-bootstrap.sh [options]
 
 Install/update language managers and global defaults:
   - mise (brew): go, node (LTS), bun, pnpm, foundry
-  - rustup (brew rustup-init): Rust stable toolchain
+  - rustup (brew rustup): Rust stable toolchain
 
 Assumes setup-macos.sh has already installed Homebrew and mise.
 
@@ -97,26 +97,50 @@ link_mise_config() {
   fi
 }
 
+prepend_path_dir() {
+  local dir="$1"
+  case ":$PATH:" in
+  *":$dir:"*) ;;
+  *) export PATH="$dir:$PATH" ;;
+  esac
+}
+
+rustup_brew_bin() {
+  local prefix="$1"
+  echo "$prefix/bin/rustup"
+}
+
 ensure_rustup() {
-  if ! command -v rustup >/dev/null 2>&1; then
-    if ! command -v rustup-init >/dev/null 2>&1; then
-      echo "Installing rustup-init (Homebrew)..."
-      run brew install rustup-init
-    fi
+  ensure_brew_path
+
+  local prefix rustup_bin
+  prefix="$(brew --prefix rustup 2>/dev/null)" || prefix=""
+  if [[ -z "$prefix" || ! -x "$prefix/bin/rustup" ]]; then
+    echo "Installing rustup (Homebrew)..."
+    run brew install rustup
+    prefix="$(brew --prefix rustup)"
+  fi
+
+  rustup_bin="$(rustup_brew_bin "$prefix")"
+  if [[ ! -x "$rustup_bin" ]]; then
+    echo "rustup binary not found: $rustup_bin" >&2
+    exit 1
+  fi
+  prepend_path_dir "$prefix/bin"
+
+  if ! "$rustup_bin" show active-toolchain >/dev/null 2>&1; then
     echo "Installing Rust stable via rustup..."
-    run rustup-init -y --no-modify-path --default-toolchain stable --profile default
+    run "$rustup_bin" default stable
   fi
 
   if $UPDATE; then
     echo "Updating Rust stable..."
-    run rustup update stable
-    run rustup default stable
-  elif ! rustup show active-toolchain >/dev/null 2>&1; then
-    run rustup default stable
+    run "$rustup_bin" update stable
+    run "$rustup_bin" default stable
   fi
 
   run mkdir -p "$RUSTUP_HOME" "$CARGO_HOME/bin"
-  echo "Rust: $(rustup show active-toolchain 2>/dev/null || echo stable)"
+  echo "Rust: $($rustup_bin show active-toolchain 2>/dev/null || echo stable)"
 }
 
 resolve_mise_latest() {
@@ -157,7 +181,7 @@ ensure_mise_tools() {
   link_mise_config
 
   if $UPDATE; then
-    run brew upgrade mise rustup-init
+    run brew upgrade mise rustup
   fi
 
   echo "Installing mise global tools..."
@@ -185,7 +209,7 @@ main() {
 
 Languages bootstrap complete.
 
-Managers (Homebrew): mise, rustup-init
+Managers (Homebrew): mise, rustup
 Global defaults: ~/.config/mise/config.toml -> config/languages/mise.toml
 Per-repo pins: mise.toml, .tool-versions, rust-toolchain.toml
 
