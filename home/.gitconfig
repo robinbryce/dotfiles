@@ -29,3 +29,7 @@
 #	path = ~/.gitconfig-work-ops
 # [includeIf "gitdir:~/Dev/justgames/"]
 #	path = ~/.gitconfig-justgames
+[includeIf "gitdir:/Users/daxrenner/Dev/tooling/ops/"]
+	path = /Users/daxrenner/.gitconfig-ops
+[includeIf "gitdir:/Users/daxrenner/Dev/justgames/"]
+	path = /Users/daxrenner/dotfiles/git/gitconfig-justgames
