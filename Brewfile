@@ -2,6 +2,7 @@
 # Re-run bootstrap or `brew bundle` after editing.
 
 brew "bash"
+brew "cmux"
 brew "curl"
 brew "direnv"
 brew "fzf"
