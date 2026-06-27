@@ -15,7 +15,7 @@ usage: agents-bootstrap.sh [options]
 
 Install terminal agent CLIs (not full IDE apps by default):
   - Claude Code (Homebrew cask claude-code)
-  - Cursor Agent (Homebrew cask cursor-cli, or official install script on Linux)
+  - Cursor Agent (official install script; links cursor-cli cask into ~/.local/bin)
 
 Assumes setup-macos.sh has run (Homebrew on macOS). Does not set API keys —
 use direnv per repo and claude-personal / claude-justgames for OAuth profiles.
@@ -70,10 +70,88 @@ ensure_brew_path() {
 }
 
 ensure_local_bin_path() {
+  run mkdir -p "$HOME/.local/bin"
   case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$PATH" ;;
   esac
+}
+
+cursor_agent_source_bin() {
+  local candidate
+  for candidate in \
+    /opt/homebrew/Caskroom/cursor-cli/*/dist-package/cursor-agent \
+    /usr/local/Caskroom/cursor-cli/*/dist-package/cursor-agent \
+    "$HOME/.local/share/cursor-agent"/versions/*/cursor-agent; do
+    [[ -x "$candidate" ]] || continue
+    echo "$candidate"
+    return 0
+  done
+  return 1
+}
+
+link_cursor_agent_binaries() {
+  local src
+  src="$(cursor_agent_source_bin)" || return 1
+  run ln -sfn "$src" "$HOME/.local/bin/cursor-agent"
+  run ln -sfn "$src" "$HOME/.local/bin/agent"
+  echo "linked agent + cursor-agent -> $src"
+}
+
+ensure_cursor_agent() {
+  ensure_local_bin_path
+
+  # Prefer official installer — puts agent + cursor-agent in ~/.local/bin.
+  if ! command -v agent >/dev/null 2>&1 && ! command -v cursor-agent >/dev/null 2>&1; then
+    if [[ "$(uname -s)" == "Darwin" ]] && ensure_brew_path && ! brew list --cask cursor-cli >/dev/null 2>&1; then
+      echo "Installing Cursor Agent (official script)..."
+      if $DRY_RUN; then
+        echo "[dry-run] curl https://cursor.com/install -fsS | bash"
+      else
+        curl https://cursor.com/install -fsS | bash
+      fi
+    elif [[ "$(uname -s)" == "Darwin" ]] && ensure_brew_path && brew list --cask cursor-cli >/dev/null 2>&1; then
+      echo "Found cursor-cli cask — linking into ~/.local/bin..."
+      link_cursor_agent_binaries || {
+        echo "cursor-cli cask present but binary not found; reinstalling via official script..." >&2
+        curl https://cursor.com/install -fsS | bash
+      }
+    else
+      echo "Installing Cursor Agent (official script)..."
+      if $DRY_RUN; then
+        echo "[dry-run] curl https://cursor.com/install -fsS | bash"
+      else
+        curl https://cursor.com/install -fsS | bash
+      fi
+    fi
+  fi
+
+  # cursor-cli cask does not add itself to PATH — always ensure ~/.local/bin links.
+  link_cursor_agent_binaries 2>/dev/null || true
+
+  if $UPDATE; then
+    if command -v agent >/dev/null 2>&1; then
+      echo "Updating Cursor Agent..."
+      run agent update 2>/dev/null || {
+        curl https://cursor.com/install -fsS | bash
+        link_cursor_agent_binaries 2>/dev/null || true
+      }
+    else
+      curl https://cursor.com/install -fsS | bash
+      link_cursor_agent_binaries 2>/dev/null || true
+    fi
+  fi
+
+  ensure_local_bin_path
+  if command -v agent >/dev/null 2>&1; then
+    echo "Cursor Agent: $(agent --version 2>/dev/null || echo installed)"
+  elif command -v cursor-agent >/dev/null 2>&1; then
+    link_cursor_agent_binaries
+    echo "Cursor Agent: $(cursor-agent --version 2>/dev/null || echo installed)"
+  else
+    echo "Cursor Agent not on PATH — re-run agents-bootstrap.sh" >&2
+    return 1
+  fi
 }
 
 ensure_claude_code() {
@@ -95,36 +173,6 @@ ensure_claude_code() {
     echo "Claude Code: $(claude --version 2>/dev/null || echo installed)"
   else
     echo "Claude Code cask installed — open a new shell if claude is not on PATH" >&2
-  fi
-}
-
-ensure_cursor_agent() {
-  if [[ "$(uname -s)" == "Darwin" ]] && ensure_brew_path; then
-    if ! brew list --cask cursor-cli >/dev/null 2>&1; then
-      echo "Installing Cursor Agent (cursor-cli cask)..."
-      run brew install --cask cursor-cli
-    elif $UPDATE; then
-      echo "Updating Cursor Agent..."
-      run brew upgrade --cask cursor-cli
-    fi
-  elif ! command -v agent >/dev/null 2>&1 && ! command -v cursor-agent >/dev/null 2>&1; then
-    echo "Installing Cursor Agent (official script)..."
-    if $DRY_RUN; then
-      echo "[dry-run] curl https://cursor.com/install -fsS | bash"
-    else
-      curl https://cursor.com/install -fsS | bash
-    fi
-  elif $UPDATE && command -v agent >/dev/null 2>&1; then
-    run agent update 2>/dev/null || true
-  fi
-
-  ensure_local_bin_path
-  if command -v agent >/dev/null 2>&1; then
-    echo "Cursor Agent: $(agent --version 2>/dev/null || echo installed)"
-  elif command -v cursor-agent >/dev/null 2>&1; then
-    echo "Cursor Agent: $(cursor-agent --version 2>/dev/null || echo installed)"
-  else
-    echo "Cursor Agent not on PATH — open a new shell after install" >&2
   fi
 }
 

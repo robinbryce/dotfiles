@@ -56,6 +56,14 @@ claude() {
 }
 
 _agent_bin() {
+  if [[ -x "$HOME/.local/bin/agent" ]]; then
+    echo "$HOME/.local/bin/agent"
+    return 0
+  fi
+  if [[ -x "$HOME/.local/bin/cursor-agent" ]]; then
+    echo "$HOME/.local/bin/cursor-agent"
+    return 0
+  fi
   if command -v agent >/dev/null 2>&1; then
     command -v agent
     return 0
@@ -64,6 +72,15 @@ _agent_bin() {
     command -v cursor-agent
     return 0
   fi
+  local candidate
+  for candidate in \
+    /opt/homebrew/Caskroom/cursor-cli/*/dist-package/cursor-agent \
+    /usr/local/Caskroom/cursor-cli/*/dist-package/cursor-agent \
+    "$HOME/.local/share/cursor-agent"/versions/*/cursor-agent; do
+    [[ -x "$candidate" ]] || continue
+    echo "$candidate"
+    return 0
+  done
   return 1
 }
 

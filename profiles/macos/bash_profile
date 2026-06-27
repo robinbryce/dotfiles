@@ -24,6 +24,13 @@ if command -v brew >/dev/null 2>&1; then
   unset _brew_prefix _brew_bin
 fi
 
+if [ -d "$HOME/.local/bin" ]; then
+  case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+  esac
+fi
+
 if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then
   . "$HOME/.bashrc"
 fi
