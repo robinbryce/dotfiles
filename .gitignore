@@ -7,3 +7,13 @@ config/dotfiles/local.sh
 
 # Optional ops gitconfig copy (created from example by install.sh)
 home/.gitconfig-ops
+
+# SSH — public keys only under config/ssh/public/
+config/dotfiles/ssh.config
+config/ssh/private/
+**/*.pem
+**/id_rsa
+**/id_ed25519
+**/id_ecdsa
+!config/ssh/public/**
+!config/ssh/public/*.pub

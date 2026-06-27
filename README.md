@@ -134,6 +134,34 @@ agent login
 
 Or: System Settings → Privacy & Security → Allow Anyway after the first blocked run.
 
+### SSH identity (cross-machine access)
+
+**Public keys in git are safe.** They do not grant access without the matching
+**private key**, which stays on each machine only (`~/.ssh/id_ed25519`, etc.).
+Never commit private keys, `id_*` without `.pub`, or PEM files.
+
+| Location | Contents |
+|----------|----------|
+| `config/ssh/public/*.pub` | Committed public keys (one file per machine/identity) |
+| `~/.ssh/id_ed25519` (etc.) | Private key — local only |
+| `~/.ssh/authorized_keys` | Managed block merged from `config/ssh/public/` |
+| `~/.config/dotfiles/ssh.config` | HostName/User/IdentityFile overrides (gitignored) |
+
+**New machine:**
+
+```bash
+~/dotfiles/bin/ssh-identity-bootstrap.sh --ensure-local-key
+# Add printed .pub to config/ssh/public/<label>.pub, commit, push
+# On every dotfiles host:
+git pull && ~/dotfiles/bin/ssh-identity-bootstrap.sh
+```
+
+Edit `~/.config/dotfiles/ssh.config` (from `config/ssh/local.config.example`) with
+`HostName` / `User` for each host. Connect using **this machine's private key**:
+`ssh <Host-alias>`.
+
+Work git keys (`~/.ssh/id_justgames`) stay separate — see `git/gitconfig-justgames`.
+
 ### New Linux box
 
 **SSH / minimal (default auto on Linux):**
@@ -190,6 +218,8 @@ Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via y
 ├── setup-macos.sh    # thin wrapper → bin/bootstrap-macos.sh
 ├── install.sh        # symlinks only (Linux or re-run after pull)
 ├── Brewfile
+├── bin/              # bootstrap-macos, languages, agents, ssh-identity
+├── config/ssh/       # public/*.pub, config, local.config.example
 ├── home/             # symlinked into $HOME by install.sh
 ├── profiles/         # common + macos | linux | linux-minimal
 ├── git/              # optional includeIf fragments

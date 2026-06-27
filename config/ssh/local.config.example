@@ -1,0 +1,9 @@
+# Machine-local SSH client overrides — copy to ~/.config/dotfiles/ssh.config
+# Linked as ~/.ssh/config.d/dotfiles-local by ssh-identity-bootstrap.sh
+
+# Host macbook linux-laptop bastion
+#   User daxrenner
+#   IdentityFile ~/.ssh/id_ed25519
+
+# Host macbook
+#   HostName 192.168.1.20

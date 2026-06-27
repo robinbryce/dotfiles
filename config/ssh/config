@@ -1,0 +1,18 @@
+# SSH client hosts for machines running these dotfiles.
+# Managed block in ~/.ssh/authorized_keys comes from config/ssh/public/*.pub
+#
+# Override User, HostName, IdentityFile per machine in ~/.config/dotfiles/ssh.config
+
+Host dotfiles-hosts
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519
+
+# Example — rename Host aliases and set HostName in ssh.config local overrides:
+#
+# Host macbook
+#   HostName macbook.local
+#   User youruser
+#
+# Host linux-laptop
+#   HostName 192.168.1.10
+#   User youruser
