@@ -25,6 +25,14 @@ if [ -f "$_DOTFILES_COMMON/bash_aliases" ]; then
   . "$_DOTFILES_COMMON/bash_aliases"
 fi
 
+# rustup (Rust toolchains — not managed by mise)
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+# mise before direnv so repo .envrc sees version-pinned shims
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate bash)"
+fi
+
 # direnv must be last among common hooks (grill Q6)
 if command -v direnv >/dev/null 2>&1; then
   eval "$(direnv hook bash)"

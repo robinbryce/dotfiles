@@ -80,7 +80,8 @@ stable versions (`mise latest`, Node LTS, `rustup update stable`).
 After `--update`, commit dotfiles if `config/languages/mise.toml` pins changed.
 
 Do **not** `brew install go`, `node`, `rust`, or `foundry` for development —
-use mise / rustup so repo pins win.
+use mise / rustup so repo pins win. Legacy nvm, foundryup, and pyenv hooks are
+not loaded — go, node, bun, pnpm, and foundry come from mise only.
 
 ### New Linux box
 

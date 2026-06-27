@@ -76,6 +76,10 @@ require_prerequisites() {
 }
 
 link_mise_config() {
+  if [[ "$MISE_CONFIG_SRC" != "$DOTFILES_ROOT"/* ]]; then
+    echo "refusing to link mise config outside dotfiles root" >&2
+    exit 1
+  fi
   if [[ ! -f "$MISE_CONFIG_SRC" ]]; then
     echo "missing mise config: $MISE_CONFIG_SRC" >&2
     exit 1
@@ -86,7 +90,11 @@ link_mise_config() {
     exit 1
   fi
   run ln -sfn "$MISE_CONFIG_SRC" "$MISE_CONFIG_DEST"
-  echo "linked $MISE_CONFIG_DEST -> $MISE_CONFIG_SRC"
+  if $DRY_RUN; then
+    echo "would link $MISE_CONFIG_DEST -> $MISE_CONFIG_SRC"
+  else
+    echo "linked $MISE_CONFIG_DEST -> $MISE_CONFIG_SRC"
+  fi
 }
 
 ensure_rustup() {
@@ -103,7 +111,6 @@ ensure_rustup() {
     echo "Updating Rust stable..."
     run rustup update stable
     run rustup default stable
-    run brew upgrade rustup-init 2>/dev/null || true
   elif ! rustup show active-toolchain >/dev/null 2>&1; then
     run rustup default stable
   fi
@@ -122,6 +129,12 @@ resolve_mise_latest() {
 }
 
 update_mise_globals() {
+  if $DRY_RUN; then
+    echo "[dry-run] would pin global mise tools to latest stable (go, node@lts, bun, pnpm, foundry)"
+    run mise upgrade -y
+    return 0
+  fi
+
   local go_ver node_ver bun_ver pnpm_ver foundry_ver
   go_ver="$(resolve_mise_latest go "")"
   node_ver="$(resolve_mise_latest node lts)"
@@ -144,8 +157,7 @@ ensure_mise_tools() {
   link_mise_config
 
   if $UPDATE; then
-    run brew upgrade mise 2>/dev/null || true
-    run mise self-update -y 2>/dev/null || true
+    run brew upgrade mise rustup-init
   fi
 
   echo "Installing mise global tools..."

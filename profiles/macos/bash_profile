@@ -28,20 +28,5 @@ if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then
   . "$HOME/.bashrc"
 fi
 
-[ -f "$HOME/wb/.cargo/env" ] && . "$HOME/wb/.cargo/env"
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-
-if [ -f /opt/homebrew/opt/chruby/share/chruby/chruby.sh ]; then
-  . /opt/homebrew/opt/chruby/share/chruby/chruby.sh
-  . /opt/homebrew/opt/chruby/share/chruby/auto.sh
-  chruby ruby-3.4.1 2>/dev/null || true
-fi
-
-[ -f "$HOME/.deno/env" ] && . "$HOME/.deno/env"
-
-export GOPATH="${GOPATH:-$HOME/go}"
-export GOROOT="${GOROOT:-$HOME/.go}"
-export PATH="$GOPATH/bin:$PATH"
-
 export CRE_INSTALL="${CRE_INSTALL:-$HOME/.cre}"
 export PATH="$CRE_INSTALL/bin:$PATH"
