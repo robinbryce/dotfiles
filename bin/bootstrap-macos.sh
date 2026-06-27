@@ -216,6 +216,7 @@ Next:
   - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
   - SSH keys → GitHub; edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE)
   - optional: bootstrap-macos.sh --with-ops-git
+  - language runtimes: ~/dotfiles/bin/languages-bootstrap.sh
 
 EOF
 }

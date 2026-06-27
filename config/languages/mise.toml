@@ -1,0 +1,13 @@
+# Global mise defaults when a repo has no mise.toml.
+# Per-repo pins override on cd (mise activate + direnv).
+# Refresh to latest stable: ~/dotfiles/bin/languages-bootstrap.sh --update
+
+[tools]
+go = "latest"
+node = "lts"
+bun = "latest"
+pnpm = "latest"
+foundry = "latest"
+
+[settings]
+legacy_version_file = true

@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# Language runtime managers and global defaults. Requires setup-macos.sh (brew + mise).
+set -euo pipefail
+
+DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MISE_CONFIG_SRC="$DOTFILES_ROOT/config/languages/mise.toml"
+MISE_CONFIG_DEST="$HOME/.config/mise/config.toml"
+RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+
+UPDATE=false
+DRY_RUN=false
+
+usage() {
+  cat <<'EOF'
+usage: languages-bootstrap.sh [options]
+
+Install/update language managers and global defaults:
+  - mise (brew): go, node (LTS), bun, pnpm, foundry
+  - rustup (brew rustup-init): Rust stable toolchain
+
+Assumes setup-macos.sh has already installed Homebrew and mise.
+
+  --update    bump global defaults to latest stable and upgrade toolchains
+  --dry-run   print actions without changing the system
+  -h, --help
+
+Per-repo version switching uses each project's mise.toml / rust-toolchain.toml.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --update) UPDATE=true; shift ;;
+    --dry-run) DRY_RUN=true; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *)
+      echo "unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+run() {
+  if $DRY_RUN; then
+    printf '[dry-run] '
+    printf '%q ' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+
+ensure_brew_path() {
+  if command -v brew >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  elif [[ -x /usr/local/bin/brew ]]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+  fi
+  command -v brew >/dev/null 2>&1 || {
+    echo "Homebrew not found — run ~/dotfiles/setup-macos.sh first" >&2
+    exit 1
+  }
+}
+
+require_prerequisites() {
+  ensure_brew_path
+  if ! command -v mise >/dev/null 2>&1; then
+    echo "mise not found — run ~/dotfiles/setup-macos.sh first" >&2
+    exit 1
+  fi
+}
+
+link_mise_config() {
+  if [[ ! -f "$MISE_CONFIG_SRC" ]]; then
+    echo "missing mise config: $MISE_CONFIG_SRC" >&2
+    exit 1
+  fi
+  run mkdir -p "$(dirname "$MISE_CONFIG_DEST")"
+  if [[ -e "$MISE_CONFIG_DEST" && ! -L "$MISE_CONFIG_DEST" ]]; then
+    echo "refusing to overwrite non-symlink $MISE_CONFIG_DEST" >&2
+    exit 1
+  fi
+  run ln -sfn "$MISE_CONFIG_SRC" "$MISE_CONFIG_DEST"
+  echo "linked $MISE_CONFIG_DEST -> $MISE_CONFIG_SRC"
+}
+
+ensure_rustup() {
+  if ! command -v rustup >/dev/null 2>&1; then
+    if ! command -v rustup-init >/dev/null 2>&1; then
+      echo "Installing rustup-init (Homebrew)..."
+      run brew install rustup-init
+    fi
+    echo "Installing Rust stable via rustup..."
+    run rustup-init -y --no-modify-path --default-toolchain stable --profile default
+  fi
+
+  if $UPDATE; then
+    echo "Updating Rust stable..."
+    run rustup update stable
+    run rustup default stable
+    run brew upgrade rustup-init 2>/dev/null || true
+  elif ! rustup show active-toolchain >/dev/null 2>&1; then
+    run rustup default stable
+  fi
+
+  run mkdir -p "$RUSTUP_HOME" "$CARGO_HOME/bin"
+  echo "Rust: $(rustup show active-toolchain 2>/dev/null || echo stable)"
+}
+
+resolve_mise_latest() {
+  local tool="$1" selector="$2"
+  if [[ -n "$selector" ]]; then
+    mise latest "${tool}@${selector}"
+  else
+    mise latest "$tool"
+  fi
+}
+
+update_mise_globals() {
+  local go_ver node_ver bun_ver pnpm_ver foundry_ver
+  go_ver="$(resolve_mise_latest go "")"
+  node_ver="$(resolve_mise_latest node lts)"
+  bun_ver="$(resolve_mise_latest bun "")"
+  pnpm_ver="$(resolve_mise_latest pnpm "")"
+  foundry_ver="$(resolve_mise_latest foundry "")"
+
+  echo "Updating global mise defaults:"
+  echo "  go=$go_ver node=$node_ver bun=$bun_ver pnpm=$pnpm_ver foundry=$foundry_ver"
+
+  run mise use -g "go@${go_ver}"
+  run mise use -g "node@${node_ver}"
+  run mise use -g "bun@${bun_ver}"
+  run mise use -g "pnpm@${pnpm_ver}"
+  run mise use -g "foundry@${foundry_ver}"
+  run mise upgrade -y
+}
+
+ensure_mise_tools() {
+  link_mise_config
+
+  if $UPDATE; then
+    run brew upgrade mise 2>/dev/null || true
+    run mise self-update -y 2>/dev/null || true
+  fi
+
+  echo "Installing mise global tools..."
+  run mise install
+
+  if $UPDATE; then
+    update_mise_globals
+  fi
+
+  echo "mise globals:"
+  run mise ls --global || true
+}
+
+main() {
+  echo "languages bootstrap"
+  echo "  dotfiles: $DOTFILES_ROOT"
+  $UPDATE && echo "  mode: update"
+  $DRY_RUN && echo "  mode: dry-run"
+
+  require_prerequisites
+  ensure_rustup
+  ensure_mise_tools
+
+  cat <<EOF
+
+Languages bootstrap complete.
+
+Managers (Homebrew): mise, rustup-init
+Global defaults: ~/.config/mise/config.toml -> config/languages/mise.toml
+Per-repo pins: mise.toml, .tool-versions, rust-toolchain.toml
+
+After --update, commit ~/dotfiles if global pins changed.
+
+EOF
+}
+
+main "$@"

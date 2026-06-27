@@ -36,7 +36,13 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 5. **Optional ops git:** `~/dotfiles/setup-macos.sh --with-ops-git`  
    Enables `robin0f7` identity under `~/Dev/tooling/ops/`
 
-6. **tmux TPM** (once):
+6. **Language runtimes** (after main bootstrap):
+
+   ```bash
+   ~/dotfiles/bin/languages-bootstrap.sh
+   ```
+
+7. **tmux TPM** (once):
 
    ```bash
    git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
@@ -46,10 +52,35 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 
 Installed via `brew bundle` during bootstrap:
 
-`bash`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
-`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `tmux`, `wget`, `yq`
+`bash`, `cmux`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
+`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup-init`, `tmux`, `wget`, `yq`
 
 Edit [Brewfile](Brewfile) and re-run bootstrap or `brew bundle`.
+
+### Language runtimes
+
+Install **managers via Homebrew**, not language runtimes themselves — you switch
+versions per repo, and managers track community conventions:
+
+| Stack | Manager | Homebrew | Per-repo pin |
+|-------|---------|----------|--------------|
+| Go, Node, Bun, pnpm, Foundry | [mise](https://mise.jdx.dev) | `mise` | `mise.toml` |
+| Rust | [rustup](https://rustup.rs) | `rustup-init` | `rust-toolchain.toml` |
+
+`languages-bootstrap.sh` links global defaults from
+[config/languages/mise.toml](config/languages/mise.toml), installs Rust stable,
+and installs mise tools. Re-run with `--update` to bump globals to the latest
+stable versions (`mise latest`, Node LTS, `rustup update stable`).
+
+```bash
+~/dotfiles/bin/languages-bootstrap.sh          # first install
+~/dotfiles/bin/languages-bootstrap.sh --update # refresh globals + toolchains
+```
+
+After `--update`, commit dotfiles if `config/languages/mise.toml` pins changed.
+
+Do **not** `brew install go`, `node`, `rust`, or `foundry` for development —
+use mise / rustup so repo pins win.
 
 ### New Linux box
 
