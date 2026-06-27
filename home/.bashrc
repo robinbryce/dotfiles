@@ -16,3 +16,4 @@ if [ -f "$HOME/.config/dotfiles/local.sh" ]; then
   . "$HOME/.config/dotfiles/local.sh"
 fi
 . "$DOTFILES_ROOT/profiles/common/machine-role.sh"
+. "$DOTFILES_ROOT/profiles/common/agents.sh"

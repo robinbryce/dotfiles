@@ -1,0 +1,87 @@
+# Agent CLI wrappers — sourced after machine-role.sh (needs DOTFILES_ROLE).
+#
+# API keys: never set ANTHROPIC_API_KEY or CURSOR_API_KEY here. Project
+# direnv (.envrc / .env.secret) and nvim nvf (startup cwd vs ~/Dev/justgames)
+# own keys per tree — same as before.
+
+_cursor_ide() {
+  local user_data_dir="$1"
+  shift
+  if ! command -v cursor >/dev/null 2>&1; then
+    echo "Cursor IDE not installed (deferred). Use agent/agent-personal for terminal work," >&2
+    echo "or install Cursor.app and run: Shell Command: Install 'cursor' in PATH" >&2
+    return 127
+  fi
+  command cursor --user-data-dir "$user_data_dir" "$@"
+}
+
+cursor-personal() {
+  _cursor_ide "$HOME/.cursor-personal" "$@"
+}
+
+cursor-justgames() {
+  _cursor_ide "$HOME/.cursor-justgames" "$@"
+}
+
+cursor() {
+  case "${DOTFILES_ROLE:-personal-dev}" in
+  work-dev) cursor-justgames "$@" ;;
+  *) cursor-personal "$@" ;;
+  esac
+}
+
+_claude_with_config() {
+  local config_dir="$1"
+  shift
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "claude not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
+    return 127
+  fi
+  CLAUDE_CONFIG_DIR="$config_dir" command claude "$@"
+}
+
+claude-personal() {
+  _claude_with_config "$HOME/.claude-personal" "$@"
+}
+
+claude-justgames() {
+  _claude_with_config "$HOME/.claude-justgames" "$@"
+}
+
+claude() {
+  case "${DOTFILES_ROLE:-personal-dev}" in
+  work-dev) claude-justgames "$@" ;;
+  *) claude-personal "$@" ;;
+  esac
+}
+
+_agent_bin() {
+  if command -v agent >/dev/null 2>&1; then
+    command -v agent
+    return 0
+  fi
+  if command -v cursor-agent >/dev/null 2>&1; then
+    command -v cursor-agent
+    return 0
+  fi
+  return 1
+}
+
+agent() {
+  local bin
+  bin="$(_agent_bin)" || {
+    echo "agent not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
+    return 127
+  }
+  command "$bin" "$@"
+}
+
+# Cursor Agent CLI shares one login profile today. Per-repo CURSOR_API_KEY from
+# direnv selects work keys in ~/Dev/justgames trees (parallel to nvf in nvim).
+agent-personal() {
+  agent "$@"
+}
+
+agent-justgames() {
+  agent "$@"
+}

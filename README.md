@@ -42,7 +42,15 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
    ~/dotfiles/bin/languages-bootstrap.sh
    ```
 
-7. **tmux TPM** (once):
+7. **Agent CLIs** (terminal; defers Cursor IDE):
+
+   ```bash
+   ~/dotfiles/bin/agents-bootstrap.sh
+   claude-personal    # once: /login
+   agent login
+   ```
+
+8. **tmux TPM** (once):
 
    ```bash
    git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
@@ -88,6 +96,32 @@ Do **not** `brew install go`, `node`, `rust`, or `foundry` for development —
 use mise / rustup so repo pins win. Legacy nvm, foundryup, and pyenv hooks are
 not loaded — go, node, bun, pnpm, and foundry come from mise only.
 
+### Agent CLIs (Claude Code + Cursor Agent)
+
+Terminal-only install via `agents-bootstrap.sh` — **not** in the main Brewfile.
+Defers **Cursor.app** unless you pass `--install-ide`.
+
+| Tool | Install | Personality split |
+|------|---------|-------------------|
+| Claude Code | Homebrew cask `claude-code` | `CLAUDE_CONFIG_DIR` → `~/.claude-{personal,justgames}` |
+| Cursor Agent | Homebrew cask `cursor-cli` (macOS) | `agent login`; work `CURSOR_API_KEY` from project direnv |
+| Cursor IDE | Optional `--install-ide` | `--user-data-dir` → `~/.cursor-{personal,justgames}` |
+
+Shell wrappers in [profiles/common/agents.sh](profiles/common/agents.sh):
+
+- `claude` / `claude-personal` / `claude-justgames` — default follows `DOTFILES_ROLE`
+- `agent` / `agent-personal` / `agent-justgames` — terminal agent
+- `cursor` / `cursor-personal` / `cursor-justgames` — IDE only when Cursor.app is installed
+
+**API keys are not set in dotfiles.** Project `.envrc` / `.env.secret` (direnv) and
+nvim `nvf` (startup cwd vs `~/Dev/justgames`) continue to own keys per tree.
+
+```bash
+~/dotfiles/bin/agents-bootstrap.sh
+~/dotfiles/bin/agents-bootstrap.sh --update
+~/dotfiles/bin/agents-bootstrap.sh --install-ide   # optional Cursor.app
+```
+
 ### New Linux box
 
 **SSH / minimal (default auto on Linux):**
@@ -112,7 +146,7 @@ Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via y
 
 1. **Two repos:** `dotfiles` (this repo) + [neovim-configs](https://github.com/robinbryce/neovim-configs)
 2. **Profile** (capability tier): `macos` | `linux` | `linux-minimal` — stored in `~/.config/dotfiles/profile`
-3. **Machine role** (why this host exists): `DOTFILES_ROLE` in `~/.config/dotfiles/local.sh` (never committed). Wired by `profiles/common/machine-role.sh`: `personal-dev` → default `cursor` uses `~/.cursor-personal`; `work-dev` → `~/.cursor-justgames` + justgames git include. **nvf** API keys still use startup cwd vs `~/Dev/justgames` only.
+3. **Machine role** (why this host exists): `DOTFILES_ROLE` in `~/.config/dotfiles/local.sh` (never committed). Wired by `profiles/common/agents.sh`: `personal-dev` → default `claude`/`cursor` use personal config dirs; `work-dev` → justgames dirs + git include via `machine-role.sh`. **nvf** API keys still use startup cwd vs `~/Dev/justgames` only.
 4. **Tooling root:** `~/Dev/tooling/` — neovim worktrees, ops repos, future shared tools
 5. **Neovim profiles:** `NVIM_APPNAME=nv|nvf|nvi` → `~/.config/{nv,nvf,nvi}`
 6. **Secrets:** project `.env.secret` via direnv — not in dotfiles

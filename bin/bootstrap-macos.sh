@@ -217,6 +217,7 @@ Next:
   - SSH keys → GitHub; edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE)
   - optional: bootstrap-macos.sh --with-ops-git
   - language runtimes: ~/dotfiles/bin/languages-bootstrap.sh
+  - agent CLIs: ~/dotfiles/bin/agents-bootstrap.sh
 
 EOF
 }

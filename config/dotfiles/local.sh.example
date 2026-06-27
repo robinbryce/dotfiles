@@ -1,12 +1,13 @@
 # Machine-local overrides — copy to ~/.config/dotfiles/local.sh (never commit).
 
 # Machine role: personal-dev | work-dev | linux-laptop | ssh-host
-# Drives Cursor IDE default (`cursor` alias) and optional git includeIf on work-dev.
-# Does NOT change nvf API keys — those follow startup cwd vs ~/Dev/justgames.
+# Drives default claude/cursor wrappers (agents.sh) and git includeIf on work-dev.
+# Does NOT set API keys — direnv per repo and nvf (nvim) own those.
 export DOTFILES_ROLE=personal-dev
 
-# Explicit Cursor launches (always available via profiles/macos/bash_aliases):
-#   cursor-personal, cursor-justgames
+# Explicit agent/IDE launches (always available via profiles/common/agents.sh):
+#   claude-personal, claude-justgames, agent-personal, agent-justgames
+#   cursor-personal, cursor-justgames (require Cursor.app or --install-ide)
 
 # Optional: personal ops git (or use install.sh --with-ops-git once):
 # git config --global includeIf.gitdir:~/Dev/tooling/ops/.path ~/.gitconfig-ops

@@ -1,5 +1,5 @@
 # Machine role hooks — runs after ~/.config/dotfiles/local.sh sets DOTFILES_ROLE.
-# Does not affect nvf Cursor API keys (those use startup cwd vs ~/Dev/justgames).
+# Agent/cursor/claude wrappers live in profiles/common/agents.sh.
 
 _enable_git_include() {
   local gitdir="$1" config_path="$2"
@@ -11,15 +11,7 @@ _enable_git_include() {
 }
 
 case "${DOTFILES_ROLE:-}" in
-personal-dev)
-  if command -v cursor >/dev/null 2>&1; then
-    alias cursor='cursor --user-data-dir "$HOME/.cursor-personal"'
-  fi
-  ;;
 work-dev)
-  if command -v cursor >/dev/null 2>&1; then
-    alias cursor='cursor --user-data-dir "$HOME/.cursor-justgames"'
-  fi
   if [[ -d "$HOME/Dev/justgames" ]]; then
     _enable_git_include "$HOME/Dev/justgames/" "$HOME/dotfiles/git/gitconfig-justgames"
   fi
@@ -27,7 +19,7 @@ work-dev)
     _enable_git_include "$HOME/Dev/tooling/work-ops/" "$HOME/.gitconfig-work-ops"
   fi
   ;;
-linux-laptop | ssh-host) ;;
+personal-dev | linux-laptop | ssh-host) ;;
 *) ;;
 esac
 
