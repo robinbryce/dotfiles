@@ -52,8 +52,10 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 
 Installed via `brew bundle` during bootstrap:
 
-`bash`, `cmux`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
+`bash`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
 `gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`, `tmux`, `wget`, `yq`
+
+Cask: `cmux` (Ghostty-based terminal)
 
 Edit [Brewfile](Brewfile) and re-run bootstrap or `brew bundle`.
 
