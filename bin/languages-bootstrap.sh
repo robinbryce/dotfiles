@@ -177,15 +177,27 @@ update_mise_globals() {
   run mise upgrade -y
 }
 
+clear_legacy_go_env() {
+  if [[ -n "${GOROOT:-}" ]] && { [[ ! -d "$GOROOT" ]] || [[ "$GOROOT" == "$HOME/.go" ]]; }; then
+    echo "unset stale GOROOT=$GOROOT (mise manages Go)"
+    unset GOROOT
+  fi
+}
+
 ensure_mise_tools() {
   link_mise_config
+  clear_legacy_go_env
 
   if $UPDATE; then
     run brew upgrade mise rustup
   fi
 
   echo "Installing mise global tools..."
-  run mise install
+  if ! run env -u GOROOT mise install; then
+    echo "mise install failed — retrying after clearing partial go install..." >&2
+    run mise uninstall go --all 2>/dev/null || true
+    run env -u GOROOT mise install
+  fi
 
   if $UPDATE; then
     update_mise_globals

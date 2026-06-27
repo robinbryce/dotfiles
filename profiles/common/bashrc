@@ -25,6 +25,11 @@ if [ -f "$_DOTFILES_COMMON/bash_aliases" ]; then
   . "$_DOTFILES_COMMON/bash_aliases"
 fi
 
+# Legacy g-install set GOROOT=$HOME/.go; mise manages Go now.
+if [ -n "${GOROOT:-}" ] && { [ ! -d "$GOROOT" ] || [ "$GOROOT" = "$HOME/.go" ]; }; then
+  unset GOROOT
+fi
+
 # Homebrew rustup proxies are keg-only — add before ~/.cargo/env
 if command -v brew >/dev/null 2>&1; then
   _rustup_prefix="$(brew --prefix rustup 2>/dev/null)" || _rustup_prefix=""

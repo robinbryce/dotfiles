@@ -81,6 +81,9 @@ stable versions (`mise latest`, Node LTS, `rustup update stable`).
 
 After `--update`, commit dotfiles if `config/languages/mise.toml` pins changed.
 
+If Go install fails with `cannot find GOROOT directory: ~/.go`, a stale
+`GOROOT` is set in your shell — run `unset GOROOT` and re-run this script.
+
 Do **not** `brew install go`, `node`, `rust`, or `foundry` for development —
 use mise / rustup so repo pins win. Legacy nvm, foundryup, and pyenv hooks are
 not loaded — go, node, bun, pnpm, and foundry come from mise only.
