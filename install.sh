@@ -125,6 +125,20 @@ link_tmuxinator_configs() {
 
 link_tmuxinator_configs
 
+install_tpm_plugins() {
+  local tpm_dir="$HOME/.tmux/plugins/tpm"
+  if [[ ! -d "$tpm_dir" ]]; then
+    echo "Cloning TPM..."
+    git clone https://github.com/tmux-plugins/tpm "$tpm_dir"
+  else
+    echo "TPM: already present"
+  fi
+  echo "Installing tmux plugins (headless)..."
+  TMUX_PLUGIN_MANAGER_PATH="$HOME/.tmux/plugins" "$tpm_dir/bin/install_plugins" || true
+}
+
+install_tpm_plugins
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   link_file "$DOTFILES_ROOT/home/.bash_profile" "$HOME/.bash_profile"
 fi
