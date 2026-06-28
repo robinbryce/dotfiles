@@ -135,6 +135,8 @@ install_tpm_plugins() {
   fi
   echo "Installing tmux plugins (headless)..."
   TMUX_PLUGIN_MANAGER_PATH="$HOME/.tmux/plugins" "$tpm_dir/bin/install_plugins" || true
+  echo "Cleaning removed tmux plugins..."
+  TMUX_PLUGIN_MANAGER_PATH="$HOME/.tmux/plugins" "$tpm_dir/bin/clean_plugins" || true
 }
 
 install_tpm_plugins
