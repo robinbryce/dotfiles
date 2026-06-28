@@ -17,7 +17,8 @@ brew "neovim"
 brew "openssh"
 brew "ripgrep"
 brew "rustup"
-brew "tmux"
+# tmux pinned to 3.6b — installed via local/pinned tap by bootstrap-macos.sh
+# (tmuxinator 3.4.0 does not support tmux 3.7+)
 brew "tmuxinator"
 brew "wget"
 brew "yq"

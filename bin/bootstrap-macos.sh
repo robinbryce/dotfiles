@@ -132,6 +132,42 @@ ensure_brew_bundle() {
   fi
 }
 
+ensure_tmux_pinned() {
+  # tmuxinator 3.4.0 does not support tmux 3.7+; pin to 3.6b via a local tap
+  local tap="local/pinned"
+  local formula="tmux@3.6"
+  local formula_src="$DOTFILES_ROOT/config/brew/tmux@3.6.rb"
+  local tap_dir
+  tap_dir="$(brew --repository)/Library/Taps/local/homebrew-pinned"
+
+  if tmux -V 2>/dev/null | grep -q "^tmux 3\.6"; then
+    echo "tmux 3.6b: already installed"
+    return 0
+  fi
+
+  if $DRY_RUN; then
+    echo "[dry-run] would install tmux@3.6 via local/pinned tap"
+    return 0
+  fi
+
+  if ! brew tap | grep -q "^local/pinned$"; then
+    brew tap-new "$tap" >/dev/null 2>&1 || true
+  fi
+
+  local dest_dir="$tap_dir/Formula"
+  mkdir -p "$dest_dir"
+  cp "$formula_src" "$dest_dir/tmux@3.6.rb"
+
+  brew install "$tap/$formula"
+  brew pin "$tap/$formula" 2>/dev/null || true
+
+  if brew list --versions tmux 2>/dev/null | grep -v "3\.6" | grep -q "tmux"; then
+    brew uninstall --ignore-dependencies tmux 2>/dev/null || true
+  fi
+
+  echo "tmux pinned to 3.6b"
+}
+
 ensure_dev_layout() {
   if $SKIP_LAYOUT; then
     echo "skip: ~/Dev layout"
@@ -203,6 +239,7 @@ main() {
   ensure_xcode_clt
   ensure_homebrew
   ensure_brew_bundle
+  ensure_tmux_pinned
   ensure_dev_layout
   ensure_bash_login_shell
   run_install_dotfiles
