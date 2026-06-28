@@ -170,8 +170,10 @@ install_authorized_keys() {
 }
 
 ensure_include_in_main_config() {
-  local include_line='Include config.d/dotfiles-*'
-  if [[ -f "$CONFIG_MAIN" ]] && grep -Fq "$include_line" "$CONFIG_MAIN" 2>/dev/null; then
+  local include_hosts='Include config.d/dotfiles-hosts'
+  local include_local='Include config.d/dotfiles-local'
+  if [[ -f "$CONFIG_MAIN" ]] && grep -Fq "$include_hosts" "$CONFIG_MAIN" 2>/dev/null \
+    && grep -Fq "$include_local" "$CONFIG_MAIN" 2>/dev/null; then
     return 0
   fi
   if [[ -f "$CONFIG_MAIN" ]]; then
@@ -182,18 +184,32 @@ ensure_include_in_main_config() {
     fi
   fi
   if $DRY_RUN; then
-    echo "[dry-run] would append Include line to $CONFIG_MAIN"
+    echo "[dry-run] would prepend dotfiles Include lines to $CONFIG_MAIN"
     return 0
   fi
   run mkdir -p "$CONFIG_D"
+  local tmp rest
+  tmp="$(mktemp)"
+  if [[ -f "$CONFIG_MAIN" ]]; then
+    awk '
+      /^# dotfiles$/ { skip=1; next }
+      skip && /^Include config\.d\/dotfiles-/ { next }
+      skip && /^$/ { skip=0; next }
+      { print }
+    ' "$CONFIG_MAIN" >"$tmp"
+    rest="$tmp"
+  else
+    : >"$tmp"
+    rest="$tmp"
+  fi
   {
-    [[ -f "$CONFIG_MAIN" ]] && cat "$CONFIG_MAIN"
-    [[ -s "$CONFIG_MAIN" ]] && printf '\n'
-    printf '# dotfiles\n%s\n' "$include_line"
+    printf '# dotfiles\n%s\n%s\n\n' "$include_hosts" "$include_local"
+    [[ -s "$rest" ]] && cat "$rest"
   } >"${CONFIG_MAIN}.new"
   run chmod 600 "${CONFIG_MAIN}.new"
   mv "${CONFIG_MAIN}.new" "$CONFIG_MAIN"
-  echo "ensured $include_line in $CONFIG_MAIN"
+  rm -f "$tmp"
+  echo "prepended dotfiles Include lines to $CONFIG_MAIN"
 }
 
 link_client_config() {

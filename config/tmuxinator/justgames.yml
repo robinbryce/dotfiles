@@ -1,0 +1,120 @@
+# /Users/robin/.config/tmuxinator/main.yml
+
+name: justgames
+root: ~/Desktop/justgames
+
+# Optional tmux socket
+# socket_name: foo
+
+# Note that the pre and post options have been deprecated and will be replaced by
+# project hooks.
+
+# Project hooks
+
+# Runs on project start, always
+# on_project_start: command
+
+# Run on project start, the first time
+# on_project_first_start: command
+
+# Run on project start, after the first time
+# on_project_restart: command
+
+# Run on project exit ( detaching from tmux session )
+# on_project_exit: command
+
+# Run on project stop
+# on_project_stop: command
+
+# Runs in each window and pane before window/pane specific commands. Useful for setting up interpreter versions.
+# pre_window: rbenv shell 2.0.0-p247
+
+# Pass command line options to tmux. Useful for specifying a different tmux.conf.
+# tmux_options: -f ~/.tmux.mac.conf
+
+# Change the command to call tmux. This can be used by derivatives/wrappers like byobu.
+# tmux_command: byobu
+
+# Specifies (by name or index) which window will be selected on project startup. If not set, the first window is used.
+startup_window: journal
+
+# Specifies (by index) which pane of the specified window will be selected on project startup. If not set, the first pane is used.
+# startup_pane: 1
+
+# Controls whether the tmux session should be attached to automatically. Defaults to true.
+# attach: false
+
+windows:
+  - code:
+      # layout: main-vertical
+      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
+      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+      root: ~/Dev/justgames/code
+      panes:
+        - main1:
+            - nvf
+        - main2:
+        - term2:
+        - term3:
+        - term4:
+        - term5:
+
+  - flip-contracts:
+      # layout: main-vertical
+      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
+      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+      root: ~/Dev/justgames/code/flip-contracts
+      panes:
+        - main1:
+            - nvf
+        - main2:
+        - term2:
+            - claude-console
+        - term3:
+        - term4:
+        - term5:
+  - flip-forwarder:
+      # layout: main-vertical
+      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
+      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+      root: ~/Dev/justgames/code/flip-forwarder/
+      panes:
+        - main1:
+            - nvf
+        - main2:
+        - term2:
+            - claude-console
+        - term3:
+        - term4:
+        - term5:
+
+  - just-flip:
+      # layout: main-vertical
+      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
+      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+      root: ~/Dev/justgames/code/just-flip/
+      panes:
+        - main1:
+            - nvf
+        - main2:
+        - term2:
+            - claude-console
+        - term3:
+        - term4:
+        - term5:
+
+  - background:
+      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+      root: ~/Dev/justgames
+      panes:
+        - main1:
+            - k9s
+        - main2:
+            - btop
+        - term2:
+        - term3:
+            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s week
+        - term4:
+            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s plan
+        - term5:
+            - cd zola-journal && zola serve

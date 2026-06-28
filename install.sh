@@ -108,6 +108,23 @@ else
   link_file "$DOTFILES_ROOT/home/.tmux.conf" "$HOME/.tmux.conf"
 fi
 
+link_tmuxinator_configs() {
+  local src_dir="$DOTFILES_ROOT/config/tmuxinator"
+  local dest_dir="$HOME/.config/tmuxinator"
+  if [[ ! -d "$src_dir" ]]; then
+    return 0
+  fi
+  mkdir -p "$dest_dir"
+  shopt -s nullglob
+  local src
+  for src in "$src_dir"/*.yml; do
+    link_file "$src" "$dest_dir/$(basename "$src")"
+  done
+  shopt -u nullglob
+}
+
+link_tmuxinator_configs
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   link_file "$DOTFILES_ROOT/home/.bash_profile" "$HOME/.bash_profile"
 fi
@@ -131,6 +148,7 @@ Next steps:
   - new shell: exec bash -l
   - macOS from zero: ~/dotfiles/bin/bootstrap-macos.sh (brew, bash 5, ~/Dev layout)
   - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+  - tmuxinator layouts: config/tmuxinator/*.yml (devmux, muxper, tmuxinator start …)
   - edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE, optional git includes)
 
 EOF

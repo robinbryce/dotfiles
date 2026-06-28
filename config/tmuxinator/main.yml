@@ -1,0 +1,100 @@
+# /Users/robin/.config/tmuxinator/main.yml
+
+name: devmux
+root: ~/Dev/
+
+# Optional tmux socket
+# socket_name: foo
+
+# Note that the pre and post options have been deprecated and will be replaced by
+# project hooks.
+
+# Project hooks
+
+# Runs on project start, always
+# on_project_start: command
+
+# Run on project start, the first time
+# on_project_first_start: command
+
+# Run on project start, after the first time
+# on_project_restart: command
+
+# Run on project exit ( detaching from tmux session )
+# on_project_exit: command
+
+# Run on project stop
+# on_project_stop: command
+
+# Runs in each window and pane before window/pane specific commands. Useful for setting up interpreter versions.
+# pre_window: rbenv shell 2.0.0-p247
+
+# Pass command line options to tmux. Useful for specifying a different tmux.conf.
+# tmux_options: -f ~/.tmux.mac.conf
+
+# Change the command to call tmux. This can be used by derivatives/wrappers like byobu.
+# tmux_command: byobu
+
+# Specifies (by name or index) which window will be selected on project startup. If not set, the first window is used.
+startup_window: work-main
+
+# Specifies (by index) which pane of the specified window will be selected on project startup. If not set, the first pane is used.
+# startup_pane: 1
+
+# Controls whether the tmux session should be attached to automatically. Defaults to true.
+# attach: false
+
+# 3 pane layout
+# layout: 7edc,207x89,0,0[207x44,0,0,54,207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+# 2x2 grid
+# layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+# 2 main over many small terminals
+# layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
+windows:
+  - work-main:
+      # 3 pane layout
+      layout: 7edc,207x89,0,0[207x44,0,0,54,207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      root: ~/Dev/justgames/code/
+      panes:
+        - main1:
+            - nvf
+        - term1:
+        - term1:
+  - work-background:
+      # 2x2 grid
+      layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      root: ~/Dev/justgames/code/
+      panes:
+        - top-left:
+        - top-right:
+        - bot-left:
+        - bot-right:
+  - personal-main:
+      # 3 pane layout
+      layout: 7edc,207x89,0,0[207x44,0,0,54,207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      root: ~/Dev/personal/forestrie/
+      panes:
+        - main1:
+        - term1:
+        - term1:
+  - personal-background:
+      # 2x2 grid
+      layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      root: ~/Dev/personal/code/
+      panes:
+        - top-left:
+        - top-right:
+        - bot-left:
+        - bot-right:
+
+  - monitor:
+      # 2x2 grid
+      layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      root: ~/Dev/personal/
+      panes:
+        - top-left:
+            - k9s
+        - top-right:
+            - btop
+        - bot-left:
+        - bot-right:

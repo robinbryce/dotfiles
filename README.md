@@ -56,12 +56,21 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
    git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
    ```
 
+9. **Tmuxinator** — project layouts in `config/tmuxinator/` (symlinked by `install.sh`):
+
+   ```bash
+   devmux              # tmuxinator start main
+   muxper              # tmuxinator start personal
+   tmuxinator start justgames
+   ```
+
 ### Brewfile packages
 
 Installed via `brew bundle` during bootstrap:
 
 `bash`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
-`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`, `tmux`, `wget`, `yq`
+`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`, `tmux`,
+`tmuxinator`, `wget`, `yq`
 
 Cask: `cmux` (Ghostty-based terminal)
 
@@ -220,6 +229,7 @@ Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via y
 ├── Brewfile
 ├── bin/              # bootstrap-macos, languages, agents, ssh-identity
 ├── config/ssh/       # public/*.pub, config, local.config.example
+├── config/tmuxinator/  # tmuxinator project layouts (*.yml)
 ├── home/             # symlinked into $HOME by install.sh
 ├── profiles/         # common + macos | linux | linux-minimal
 ├── git/              # optional includeIf fragments
