@@ -141,6 +141,24 @@ install_tpm_plugins() {
 
 install_tpm_plugins
 
+install_graphite_cli() {
+  if [[ "$PROFILE" == "linux-minimal" ]]; then
+    return 0
+  fi
+  if command -v gt >/dev/null 2>&1; then
+    echo "gt (Graphite CLI): already installed"
+    return 0
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "gt (Graphite CLI): skipped (npm not found)" >&2
+    return 0
+  fi
+  echo "Installing gt (Graphite CLI) via npm..."
+  npm install -g @withgraphite/graphite-cli
+}
+
+install_graphite_cli
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   link_file "$DOTFILES_ROOT/home/.bash_profile" "$HOME/.bash_profile"
 fi
