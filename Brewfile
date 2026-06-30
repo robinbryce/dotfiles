@@ -5,6 +5,8 @@ brew "bash"
 cask "cmux"
 brew "curl"
 brew "direnv"
+tap "dopplerhq/cli"
+brew "dopplerhq/cli/doppler"
 brew "fzf"
 brew "gettext"      # envsubst
 brew "gh"
