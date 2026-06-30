@@ -3,6 +3,7 @@
 
 brew "bash"
 cask "cmux"
+cask "linear"
 brew "curl"
 brew "direnv"
 tap "dopplerhq/cli"
