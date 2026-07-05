@@ -8,6 +8,8 @@ export DOTFILES_ROLE=personal-dev
 # Explicit agent/IDE launches (always available via profiles/common/agents.sh):
 #   claude-personal, claude-justgames, agent-personal, agent-justgames
 #   cursor-personal, cursor-justgames (require Cursor.app or --install-ide)
+# Do not add `alias cursor-*='cursor --user-data-dir …'` here — agents.sh
+# functions already set --user-data-dir; aliases shadow them and duplicate it.
 
 # Optional: personal ops git (or use install.sh --with-ops-git once):
 # git config --global includeIf.gitdir:~/Dev/tooling/ops/.path ~/.gitconfig-ops

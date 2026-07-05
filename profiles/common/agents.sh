@@ -3,6 +3,13 @@
 # API keys: never set ANTHROPIC_API_KEY or CURSOR_API_KEY here. Project
 # direnv (.envrc / .env.secret) and nvim nvf (startup cwd vs ~/Dev/justgames)
 # own keys per tree — same as before.
+#
+# Legacy `alias cursor-*='cursor --user-data-dir …'` stacks --user-data-dir
+# twice when combined with the cursor() router below. Drop any manual aliases
+# so these functions win (bash prefers aliases over functions when both exist).
+
+unalias cursor-justgames 2>/dev/null || true
+unalias cursor-personal 2>/dev/null || true
 
 _cursor_ide() {
   local user_data_dir="$1"

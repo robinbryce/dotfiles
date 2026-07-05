@@ -1,7 +1,9 @@
 # /Users/robin/.config/tmuxinator/main.yml
 
-name: personal
-root: ~/Dev/personal
+# Profile for maintain the home account config, dotfiles etc
+#
+name: home
+root: ~/
 
 # Optional tmux socket
 # socket_name: foo
@@ -36,52 +38,19 @@ root: ~/Dev/personal
 # tmux_command: byobu
 
 # Specifies (by name or index) which window will be selected on project startup. If not set, the first window is used.
-startup_window: diary
+startup_window: main
 
 # Specifies (by index) which pane of the specified window will be selected on project startup. If not set, the first pane is used.
 # startup_pane: 1
 
 # Controls whether the tmux session should be attached to automatically. Defaults to true.
 # attach: false
-
 windows:
-  - canopy:
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/personal/forestrie/canopy/
+  - main:
+      # 3 pane layout
+      layout: 7edc,207x89,0,0[207x44,0,0,54,207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
       panes:
-        - editor:
+        - main1:
+            - nvf
         - term1:
-        - term2:
-        - term3:
-        - term4:
-        - term5:
-  - arbor:
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/personal/forestrie/arbor/
-      panes:
-        - editor:
         - term1:
-        - term2:
-        - term3:
-        - term4:
-        - term5:
-  - background:
-      layout: tiled
-      panes:
-        - term0:
-            - btop
-        - term1:
-        - term2:
-        - term3:
-  - forestrie:
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/personal/forestrie/
-      panes:
-        - editor:
-        - term1:
-        - term2:
-        - term3:
-        - term4:
-            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s week
-        - term5:
-            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s plan

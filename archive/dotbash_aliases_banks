@@ -5,8 +5,7 @@ alias nv='NVIM_APPNAME=nv nvim'
 alias ta='task -s'
 alias devx='task -s -t ~/Dev/personal/devx/Taskfile.yml'
 alias flip='task -s -t ~/Dev/justgames/code/flip-tools/Taskfile.yml'
-alias cursor-justgames='cursor --user-data-dir /Users/robin/.cursor-justgames'
-alias cursor-personal='cursor --user-data-dir /Users/robin/.cursor-personal'
+# cursor-justgames / cursor-personal: use profiles/common/agents.sh (functions).
 
 alias sessions='tmux list-sessions'
 alias endses='tmux kill-session -t'

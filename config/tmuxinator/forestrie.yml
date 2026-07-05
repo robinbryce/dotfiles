@@ -1,7 +1,7 @@
 # /Users/robin/.config/tmuxinator/main.yml
 
 name: forestrie
-root: ~/Desktop/justgames
+root: ~/Dev/personal/forestrie
 
 # Optional tmux socket
 # socket_name: foo
@@ -36,80 +36,37 @@ root: ~/Desktop/justgames
 # tmux_command: byobu
 
 # Specifies (by name or index) which window will be selected on project startup. If not set, the first window is used.
-startup_window: journal
+startup_window: main
 
 # Specifies (by index) which pane of the specified window will be selected on project startup. If not set, the first pane is used.
 # startup_pane: 1
 
 # Controls whether the tmux session should be attached to automatically. Defaults to true.
 # attach: false
-
 windows:
-  - flip-contracts:
-      # layout: main-vertical
-      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/justgames/code/flip-contracts
+  - main:
+      # 3 pane layout
+      layout: 7edc,207x89,0,0[207x44,0,0,54,207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
       panes:
         - main1:
             - nvf
-        - main2:
-        - term2:
-            - claude-console
-        - term3:
-        - term4:
-        - term5:
-  - flip-forwarder:
-      # layout: main-vertical
-      # layout: d1bf,217x88,0,0{157x88,0,0[157x43,0,0,1,157x44,0,44,25],59x88,158,0[59x29,158,0,7,59x28,158,30,36,59x29,158,59,9]}
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/justgames/code/flip-forwarder/
-      panes:
-        - main1:
-            - nvf
-        - main2:
-        - term2:
-            - claude-console
-        - term3:
-        - term4:
-        - term5:
-
-  - arbor:
-      # layout: main-vertical
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/personal/forestrie/arbor
-      panes:
-        - editor:
         - term1:
-        - term2:
-        - term3:
-        - term4:
-        - term5:
-
-  - canopy:
-      # layout: main-vertical
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/personal/forestrie/canopy
-      panes:
-        - editor:
         - term1:
-        - term2:
-        - term3:
-        - term4:
-        - term5:
-
   - background:
-      layout: 943e,364x101,0,0[364x67,0,0{181x67,0,0,1,182x67,182,0,6},364x33,0,68{90x33,0,68,7,90x33,91,68,8,91x33,182,68,9,90x33,274,68,10}]
-      root: ~/Dev/justgames
+      # 2x2 grid
+      layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
       panes:
-        - main1:
+        - top-left:
+        - top-right:
+        - bot-left:
+        - bot-right:
+  - monitor:
+      # 2x2 grid
+      layout: eb49,207x89,0,0[207x44,0,0{103x44,0,0,54,103x44,104,0,58},207x44,0,45{103x44,0,45,56,103x44,104,45,57}]
+      panes:
+        - top-left:
             - k9s
-        - main2:
+        - top-right:
             - btop
-        - term2:
-        - term3:
-            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s week
-        - term4:
-            - task -t ~/Dev/personal/zola-journal/Taskfile.yml -s plan
-        - term5:
-            - cd zola-journal && zola serve
+        - bot-left:
+        - bot-right:
