@@ -1,0 +1,66 @@
+{
+  // foo
+  "actions": {
+    "cmux.newTerminal": {
+      "type": "command",
+      "title": "Codex",
+      "subtitle": "Open Codex in a new terminal tab",
+      "command": "codex --dangerously-bypass-approvals-and-sandbox",
+      "target": "newTabInCurrentPane",
+      "shortcut": "cmd+t",
+      "icon": {
+        "type": "image",
+        "path": "./icons/codex.svg"
+      }
+    },
+    "claude": {
+      "type": "command",
+      "title": "Claude Code",
+      "command": "claude --dangerously-skip-permissions",
+      "target": "newTabInCurrentPane",
+      "shortcut": "cmd+shift+c",
+      "icon": {
+        "type": "image",
+        "path": "./icons/claude.svg"
+      }
+    },
+    "opencode": {
+      "type": "command",
+      "title": "OpenCode",
+      "command": "opencode",
+      "target": "newTabInCurrentPane",
+      "palette": false,
+      "icon": {
+        "type": "emoji",
+        "value": "🧪",
+        "scale": 0.9
+      }
+    },
+    "web-dev": {
+      "type": "workspaceCommand",
+      "title": "Web Dev",
+      "commandName": "Web Dev"
+    }
+  },
+  "ui": {
+    "surfaceTabBar": {
+      "buttons": [
+        "cmux.newTerminal",
+        "cmux.newBrowser",
+        "cmux.splitRight",
+        "cmux.splitDown",
+        "claude"
+      ]
+    }
+  },
+  "commands": [
+    {
+      "name": "Web Dev",
+      "keywords": [
+        "dev",
+        "start"
+      ],
+      "workspace": {}
+    }
+  ]
+}

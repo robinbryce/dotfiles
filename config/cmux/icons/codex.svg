@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#10A37F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Codex</title>
+  <rect x="2" y="3" width="20" height="18" rx="2"/>
+  <path d="M7 9l3 3-3 3"/>
+  <path d="M13 15h4"/>
+</svg>

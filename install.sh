@@ -125,6 +125,23 @@ link_tmuxinator_configs() {
 
 link_tmuxinator_configs
 
+link_cmux_configs() {
+  # cmux (macOS terminal app) + the ghostty config it uses for rendering.
+  # Shortcuts and other synced settings live in config/cmux/settings.json;
+  # anything left commented there stays per-machine in the Settings UI store.
+  if [[ "$(uname)" != "Darwin" ]]; then
+    return 0
+  fi
+  local f
+  for f in cmux.json settings.json cmux-dev.json; do
+    link_file "$DOTFILES_ROOT/config/cmux/$f" "$HOME/.config/cmux/$f"
+  done
+  link_file "$DOTFILES_ROOT/config/cmux/icons" "$HOME/.config/cmux/icons"
+  link_file "$DOTFILES_ROOT/config/ghostty/config" "$HOME/.config/ghostty/config"
+}
+
+link_cmux_configs
+
 install_tpm_plugins() {
   local tpm_dir="$HOME/.tmux/plugins/tpm"
   if [[ ! -d "$tpm_dir" ]]; then

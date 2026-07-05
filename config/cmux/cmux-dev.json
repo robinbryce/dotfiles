@@ -1,0 +1,166 @@
+{
+  "commands": [
+    {
+      "name": "Work: Multi-repo",
+      "description": "Company or client engagement with tmux as runtime",
+      "keywords": [
+        "work",
+        "company",
+        "client",
+        "multi-repo",
+        "tmux"
+      ],
+      "restart": "ignore",
+      "workspace": {
+        "name": "W template",
+        "cwd": "~/Dev",
+        "color": "#2563eb",
+        "layout": {
+          "direction": "horizontal",
+          "split": 0.72,
+          "children": [
+            {
+              "pane": {
+                "surfaces": [
+                  {
+                    "type": "terminal",
+                    "name": "runtime",
+                    "command": "echo 'cd to engagement root, then: ws-up <slug>'",
+                    "focus": true
+                  }
+                ]
+              }
+            },
+            {
+              "direction": "vertical",
+              "split": 0.60,
+              "children": [
+                {
+                  "pane": {
+                    "surfaces": [
+                      {
+                        "type": "terminal",
+                        "name": "scratch"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "pane": {
+                    "surfaces": [
+                      {
+                        "type": "browser",
+                        "name": "local",
+                        "url": "http://localhost:3000"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Personal: Research",
+      "description": "Personal or hobby workspace",
+      "keywords": [
+        "personal",
+        "hobby",
+        "research"
+      ],
+      "restart": "ignore",
+      "workspace": {
+        "name": "P/template",
+        "cwd": "~/Dev/personal",
+        "color": "#16a34a",
+        "layout": {
+          "direction": "horizontal",
+          "split": 0.78,
+          "children": [
+            {
+              "pane": {
+                "surfaces": [
+                  {
+                    "type": "terminal",
+                    "name": "runtime",
+                    "focus": true
+                  }
+                ]
+              }
+            },
+            {
+              "pane": {
+                "surfaces": [
+                  {
+                    "type": "terminal",
+                    "name": "notes"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Crossover: Spike",
+      "description": "Temporary shared work spanning personal and commercial repos",
+      "keywords": [
+        "crossover",
+        "shared",
+        "spike"
+      ],
+      "restart": "ignore",
+      "workspace": {
+        "name": "X/template",
+        "cwd": "~/Dev/crossover",
+        "color": "#f59e0b",
+        "layout": {
+          "direction": "horizontal",
+          "split": 0.72,
+          "children": [
+            {
+              "pane": {
+                "surfaces": [
+                  {
+                    "type": "terminal",
+                    "name": "runtime",
+                    "focus": true
+                  }
+                ]
+              }
+            },
+            {
+              "direction": "vertical",
+              "split": 0.50,
+              "children": [
+                {
+                  "pane": {
+                    "surfaces": [
+                      {
+                        "type": "terminal",
+                        "name": "left"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "pane": {
+                    "surfaces": [
+                      {
+                        "type": "terminal",
+                        "name": "right"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

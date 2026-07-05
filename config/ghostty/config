@@ -1,0 +1,11 @@
+font-family = JetBrains Mono
+font-size = 14
+theme = One Dark
+
+scrollback-limit = 50000000
+
+unfocused-split-opacity = 0.85
+split-divider-color = #3e4451
+
+# Broad default only. Let cmux workspace commands set the real cwd.
+working-directory = ~/Dev
