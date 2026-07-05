@@ -11,7 +11,12 @@
 unalias cursor-justgames 2>/dev/null || true
 unalias cursor-personal 2>/dev/null || true
 
-_cursor_ide() {
+# Helper functions must NOT be named with a leading underscore. Claude Code's
+# shell-snapshot (used by its Bash tool and `!` commands) captures public
+# functions but filters out `_`-prefixed ones, so a public wrapper that calls
+# an `_helper` breaks there with "_helper: command not found". Keep helpers
+# unprefixed so the wrappers work in every shell.
+cursor_ide() {
   local user_data_dir="$1"
   shift
   if ! command -v cursor >/dev/null 2>&1; then
@@ -23,11 +28,11 @@ _cursor_ide() {
 }
 
 cursor-personal() {
-  _cursor_ide "$HOME/.cursor-personal" "$@"
+  cursor_ide "$HOME/.cursor-personal" "$@"
 }
 
 cursor-justgames() {
-  _cursor_ide "$HOME/.cursor-justgames" "$@"
+  cursor_ide "$HOME/.cursor-justgames" "$@"
 }
 
 cursor() {
@@ -37,7 +42,7 @@ cursor() {
   esac
 }
 
-_claude_with_config() {
+claude_with_config() {
   local config_dir="$1"
   shift
   if ! command -v claude >/dev/null 2>&1; then
@@ -48,11 +53,11 @@ _claude_with_config() {
 }
 
 claude-personal() {
-  _claude_with_config "$HOME/.claude-personal" "$@"
+  claude_with_config "$HOME/.claude-personal" "$@"
 }
 
 claude-justgames() {
-  _claude_with_config "$HOME/.claude-justgames" "$@"
+  claude_with_config "$HOME/.claude-justgames" "$@"
 }
 
 claude() {
@@ -62,7 +67,7 @@ claude() {
   esac
 }
 
-_agent_bin() {
+agent_bin() {
   if [[ -x "$HOME/.local/bin/agent" ]]; then
     echo "$HOME/.local/bin/agent"
     return 0
@@ -93,7 +98,7 @@ _agent_bin() {
 
 agent() {
   local bin
-  bin="$(_agent_bin)" || {
+  bin="$(agent_bin)" || {
     echo "agent not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
     return 127
   }
