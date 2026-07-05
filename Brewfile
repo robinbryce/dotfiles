@@ -12,6 +12,8 @@ brew "fzf"
 brew "gettext"      # envsubst
 brew "gh"
 brew "git"
+tap "withgraphite/tap"
+brew "withgraphite/tap/graphite"
 brew "git-lfs"
 brew "gnu-sed"
 brew "jq"
