@@ -1,5 +1,21 @@
 {
-  // foo
+  // Keyboard shortcut overrides. These live in cmux.json (the primary config)
+  // rather than the legacy settings.json so that `cmux reload-config`
+  // (and the Reload Configuration shortcut) apply changes live, no restart.
+  "shortcuts": {
+    "bindings": {
+      // vim-style pane focus
+      "focusDown": "ctrl+opt+j",
+      "focusLeft": "ctrl+opt+h",
+      "focusRight": "ctrl+opt+l",
+      "focusUp": "ctrl+opt+k",
+      // ctrl+<digit> selects surface N — parallel to cmd+<digit> for workspaces.
+      // opt+<digit> was unusable: macOS reserves Option+digit for special-char input.
+      "selectSurfaceByNumber": "ctrl+1",
+      // pin the reload shortcut so Reload Configuration is reliably bound
+      "reloadConfiguration": "cmd+shift+,"
+    }
+  },
   "actions": {
     "cmux.newTerminal": {
       "type": "command",

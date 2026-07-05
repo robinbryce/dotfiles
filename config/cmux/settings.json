@@ -180,14 +180,8 @@
   //     "showModifierHoldHints" : true
   //   },
 
-  // File-managed shortcuts: these override the per-machine Settings UI store.
-  "shortcuts" : {
-    "bindings" : {
-      "focusDown" : "ctrl+opt+j",
-      "focusLeft" : "ctrl+opt+h",
-      "focusRight" : "ctrl+opt+l",
-      "focusUp" : "ctrl+opt+k",
-      "selectSurfaceByNumber" : "opt+1"
-    }
-  }
+  // Keyboard shortcuts have moved to the primary config, cmux.json, under
+  // "shortcuts".bindings — this legacy settings.json file is not reloaded by
+  // `cmux reload-config`, so keeping shortcuts here would need an app restart
+  // to take effect. Defining them in cmux.json lets reload apply them live.
 }
