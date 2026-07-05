@@ -40,6 +40,20 @@
         "path": "./icons/claude.svg"
       }
     },
+    "cursor": {
+      "type": "command",
+      "title": "Cursor Agent",
+      "subtitle": "Open Cursor Agent in a new terminal tab",
+      // --force matches the auto-run posture of the claude/codex buttons
+      "command": "cursor-agent --force",
+      "target": "newTabInCurrentPane",
+      "shortcut": "cmd+shift+a",
+      "icon": {
+        "type": "emoji",
+        "value": "🖱️",
+        "scale": 0.9
+      }
+    },
     "opencode": {
       "type": "command",
       "title": "OpenCode",
@@ -65,7 +79,8 @@
         "cmux.newBrowser",
         "cmux.splitRight",
         "cmux.splitDown",
-        "claude"
+        "claude",
+        "cursor"
       ]
     }
   },

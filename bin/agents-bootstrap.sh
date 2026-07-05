@@ -225,6 +225,21 @@ ensure_agent_config_dirs() {
     "$HOME/.cursor-justgames"
 }
 
+# Wire terminal agents into cmux's Feed approvals, notifications, and session
+# restore. Claude Code hooks are auto-injected by the cmux Claude wrapper, so
+# only the other CLI agents need this. Idempotent; no-op without the cmux app.
+ensure_cmux_agent_hooks() {
+  local cmux_bin=/Applications/cmux.app/Contents/Resources/bin/cmux
+  if [[ ! -x "$cmux_bin" ]]; then
+    echo "cmux hooks: skipped (cmux app not installed)"
+    return 0
+  fi
+  if command -v cursor-agent >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/cursor-agent" ]]; then
+    echo "Installing cmux hooks for cursor-agent..."
+    run "$cmux_bin" hooks cursor install --yes || true
+  fi
+}
+
 main() {
   echo "agents bootstrap"
   echo "  dotfiles: $DOTFILES_ROOT"
@@ -235,6 +250,7 @@ main() {
   ensure_claude_code
   ensure_cursor_agent
   ensure_cursor_ide
+  ensure_cmux_agent_hooks
 
   cat <<EOF
 
