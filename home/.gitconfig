@@ -29,7 +29,13 @@
 #	path = ~/.gitconfig-work-ops
 # [includeIf "gitdir:~/Dev/justgames/"]
 #	path = ~/.gitconfig-justgames
-[includeIf "gitdir:/Users/daxrenner/Dev/tooling/ops/"]
-	path = /Users/daxrenner/.gitconfig-ops
-[includeIf "gitdir:/Users/daxrenner/Dev/justgames/"]
-	path = /Users/daxrenner/dotfiles/git/gitconfig-justgames
+[includeIf "gitdir:~/Dev/tooling/ops/"]
+	path = ~/.gitconfig-ops
+[includeIf "gitdir:~/Dev/justgames/"]
+	path = ~/dotfiles/git/gitconfig-justgames
+[credential "https://github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
