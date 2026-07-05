@@ -39,3 +39,5 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+[includeIf "gitdir:/Users/robin/Dev/justgames/"]
+	path = /Users/robin/dotfiles/git/gitconfig-justgames
