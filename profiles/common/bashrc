@@ -45,6 +45,31 @@ fi
 # rustup-managed toolchains (not managed by mise)
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
+# cmux PROMPT_COMMAND leak fix.
+# cmux launches shells with PROMPT_COMMAND set *and exported*, and its shell
+# integration injects a bare `_cmux_prompt_command` call into it. bash exports
+# the variable but not the function, so tmux panes and direnv-spawned subshells
+# inherit the call without the definition -> "command not found:
+# _cmux_prompt_command" on every prompt. Fix: (1) never let PROMPT_COMMAND
+# propagate to children (it is per-shell state); (2) in a shell that already
+# inherited the orphaned call, strip the dead token. The primary cmux shell is
+# identified by its bootstrap marker and left untouched so its own integration
+# loads normally.
+export -n PROMPT_COMMAND 2>/dev/null || true
+case "${PROMPT_COMMAND:-}" in
+*__cmux_bash_bootstrap_marker__*) : ;;
+*_cmux_prompt_command*)
+  if ! declare -F _cmux_prompt_command >/dev/null 2>&1; then
+    _pc=";${PROMPT_COMMAND};"
+    _pc="${_pc//;_cmux_prompt_command;/;}"
+    _pc="${_pc#;}"
+    _pc="${_pc%;}"
+    PROMPT_COMMAND="$_pc"
+    unset _pc
+  fi
+  ;;
+esac
+
 # mise before direnv so repo .envrc sees version-pinned shims
 if command -v mise >/dev/null 2>&1; then
   eval "$(mise activate bash)"
