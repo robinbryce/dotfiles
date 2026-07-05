@@ -142,6 +142,11 @@ link_cmux_configs() {
 
 link_cmux_configs
 
+# agentfiles scope-link helper on PATH (see bin/agentfiles-link.sh):
+# wires a repo's AGENTS.md/CLAUDE.md to an agentfiles scope for cursor-agent
+# and Claude Code.
+link_file "$DOTFILES_ROOT/bin/agentfiles-link.sh" "$HOME/.local/bin/agentfiles-link"
+
 install_tpm_plugins() {
   local tpm_dir="$HOME/.tmux/plugins/tpm"
   if [[ ! -d "$tpm_dir" ]]; then
