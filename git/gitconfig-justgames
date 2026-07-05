@@ -1,5 +1,5 @@
 [core]
-	sshCommand = ssh -i ~/.ssh/id_ed25519_github -o IdentitiesOnly=yes
+	sshCommand = ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes
 [user]
 	name = Robin Bryce
 	email = robinbryce@gmail.com

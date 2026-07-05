@@ -3,6 +3,12 @@
 #
 # Override User, HostName, IdentityFile per machine in ~/.config/dotfiles/ssh.config
 
+Host github.com
+  HostName github.com
+  User git
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519
+
 Host dotfiles-hosts
   IdentitiesOnly yes
   IdentityFile ~/.ssh/id_ed25519
