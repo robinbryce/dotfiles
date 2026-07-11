@@ -2,6 +2,9 @@
   // Keyboard shortcut overrides. These live in cmux.json (the primary config)
   // rather than the legacy settings.json so that `cmux reload-config`
   // (and the Reload Configuration shortcut) apply changes live, no restart.
+  "terminal": {
+    "copyOnSelect": true
+  },
   "shortcuts": {
     "bindings": {
       // vim-style pane focus
