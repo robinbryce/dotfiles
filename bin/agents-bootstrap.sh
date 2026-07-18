@@ -304,6 +304,30 @@ ensure_cmux_agent_hooks() {
     echo "Installing cmux hooks for cursor-agent..."
     run "$cmux_bin" hooks cursor install --yes || true
   fi
+  if command -v pi >/dev/null 2>&1; then
+    echo "Installing cmux hooks for pi..."
+    run "$cmux_bin" hooks pi install --yes || true
+    link_pi_cmux_extension
+  fi
+}
+
+# cmux installs its pi extension into the default ~/.pi/agent/extensions/,
+# but pi discovers extensions from $PI_CODING_AGENT_DIR/extensions/ — so the
+# pi-personal / pi-justgames profile dirs need a link to it, or cmux Feed
+# telemetry and session restore silently vanish under the pi() wrappers.
+link_pi_cmux_extension() {
+  local ext="$HOME/.pi/agent/extensions/cmux-session.ts" dir dest
+  [[ -e "$ext" ]] || return 0
+  for dir in "$HOME/.pi-personal" "$HOME/.pi-justgames"; do
+    dest="$dir/extensions/cmux-session.ts"
+    if [[ -e "$dest" && ! -L "$dest" ]]; then
+      echo "pi cmux extension: skip $dest (real file — not overwriting)" >&2
+      continue
+    fi
+    run mkdir -p "$dir/extensions"
+    run ln -sfn "$ext" "$dest"
+  done
+  echo "pi: cmux extension linked into profile dirs"
 }
 
 main() {

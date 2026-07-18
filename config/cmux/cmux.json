@@ -57,6 +57,23 @@
         "scale": 0.9
       }
     },
+    "pi": {
+      "type": "command",
+      "title": "pi",
+      "subtitle": "Open the pi coding agent in a new terminal tab",
+      // pi has no permission prompts (no sandbox; tools run directly), so the
+      // bare command already matches the auto-run posture of claude/codex.
+      // Role routing to ~/.pi-personal / ~/.pi-justgames comes from the pi()
+      // wrapper in profiles/common/agents.sh.
+      "command": "pi",
+      "target": "newTabInCurrentPane",
+      "shortcut": "cmd+shift+i",
+      "icon": {
+        "type": "emoji",
+        "value": "π",
+        "scale": 0.9
+      }
+    },
     "opencode": {
       "type": "command",
       "title": "OpenCode",
@@ -83,7 +100,8 @@
         "cmux.splitRight",
         "cmux.splitDown",
         "claude",
-        "cursor"
+        "cursor",
+        "pi"
       ]
     }
   },
