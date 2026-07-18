@@ -67,6 +67,36 @@ claude() {
   esac
 }
 
+# pi (pi.dev) mirrors the claude() pattern: PI_CODING_AGENT_DIR selects the
+# profile (default would be ~/.pi/agent; the wrappers always pin a profile
+# dir, so bare `command pi` is the only way to hit the default). Each profile
+# dir gets an AGENTS.md symlink to the agentfiles router via
+# agents-bootstrap.sh.
+pi_with_config() {
+  local config_dir="$1"
+  shift
+  if ! command -v pi >/dev/null 2>&1; then
+    echo "pi not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
+    return 127
+  fi
+  PI_CODING_AGENT_DIR="$config_dir" command pi "$@"
+}
+
+pi-personal() {
+  pi_with_config "$HOME/.pi-personal" "$@"
+}
+
+pi-justgames() {
+  pi_with_config "$HOME/.pi-justgames" "$@"
+}
+
+pi() {
+  case "${DOTFILES_ROLE:-personal-dev}" in
+  work-dev) pi-justgames "$@" ;;
+  *) pi-personal "$@" ;;
+  esac
+}
+
 agent_bin() {
   if [[ -x "$HOME/.local/bin/agent" ]]; then
     echo "$HOME/.local/bin/agent"

@@ -42,12 +42,16 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
    ~/dotfiles/bin/languages-bootstrap.sh
    ```
 
-7. **Agent CLIs** (terminal; defers Cursor IDE):
+7. **Agent CLIs** (terminal; defers Cursor IDE). Installs Claude Code,
+   Cursor Agent, and the pi coding agent (pi needs node from step 6, and
+   links its global `AGENTS.md` to `~/agentfiles/USER-PI.md` when the
+   agentfiles clone is present — see `agentfiles/harness/pi.md`):
 
    ```bash
    ~/dotfiles/bin/agents-bootstrap.sh
    claude-personal    # once: /login
    agent login
+   pi-personal        # once: /login (or ANTHROPIC_API_KEY via project direnv)
    ```
 
 8. **tmux TPM** (once):

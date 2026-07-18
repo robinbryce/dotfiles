@@ -5,7 +5,9 @@
 # cursor-agent has no user-level rules file and no config env var (see
 # agentfiles/harness/cursor.md): it only reads AGENTS.md / CLAUDE.md / .cursor
 # at the repo root. Claude Code has a global hook but still benefits from an
-# explicit per-repo scope lock. This links:
+# explicit per-repo scope lock. pi (pi.dev) reads repo-root AGENTS.md
+# natively, so the same link serves it too (agentfiles/harness/pi.md). This
+# links:
 #
 #   AGENTS.md -> ~/agentfiles/scopes/<scope>/AGENTS.md
 #   CLAUDE.md -> AGENTS.md            (relative; follows whatever AGENTS.md is)

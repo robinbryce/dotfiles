@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Agent CLIs for terminal use. Installs Claude Code + Cursor Agent; defers Cursor IDE.
+# Agent CLIs for terminal use. Installs Claude Code + Cursor Agent + pi; defers Cursor IDE.
 set -euo pipefail
 
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,6 +8,7 @@ UPDATE=false
 DRY_RUN=false
 INSTALL_IDE=false
 CLAUDE_CASK="${CLAUDE_CASK:-claude-code}"
+PI_NPM_PKG="${PI_NPM_PKG:-@earendil-works/pi-coding-agent}"
 
 usage() {
   cat <<'EOF'
@@ -16,9 +17,12 @@ usage: agents-bootstrap.sh [options]
 Install terminal agent CLIs (not full IDE apps by default):
   - Claude Code (Homebrew cask claude-code)
   - Cursor Agent (official install script; links cursor-cli cask into ~/.local/bin)
+  - pi coding agent (npm global @earendil-works/pi-coding-agent; node via mise)
 
-Assumes setup-macos.sh has run (Homebrew on macOS). Does not set API keys —
-use direnv per repo and claude-personal / claude-justgames for OAuth profiles.
+Assumes setup-macos.sh has run (Homebrew on macOS). pi needs node/npm —
+run bin/languages-bootstrap.sh first on a fresh machine. Does not set API
+keys — use direnv per repo and claude-personal / claude-justgames for OAuth
+profiles.
 
   --update       upgrade casks / agent binary
   --install-ide  also install Cursor.app (Homebrew cask cursor)
@@ -30,6 +34,7 @@ After install, log in once per Claude profile:
   claude-justgames   # ~/.claude-justgames
 
 Cursor Agent: agent login (single CLI login; work API keys from project direnv)
+pi: pi-personal / pi-justgames, then /login (or ANTHROPIC_API_KEY via direnv)
 EOF
 }
 
@@ -199,6 +204,64 @@ ensure_claude_code() {
   fi
 }
 
+# npm from PATH, else via mise (languages-bootstrap.sh installs node lts).
+npm_global() {
+  if command -v npm >/dev/null 2>&1; then
+    run npm "$@"
+  elif command -v mise >/dev/null 2>&1; then
+    run mise exec -- npm "$@"
+  else
+    return 127
+  fi
+}
+
+ensure_pi() {
+  ensure_brew_path || true # mise is brew-installed
+
+  if ! command -v pi >/dev/null 2>&1; then
+    echo "Installing pi coding agent ($PI_NPM_PKG)..."
+    npm_global install -g --ignore-scripts "$PI_NPM_PKG" || {
+      echo "pi: npm unavailable — run bin/languages-bootstrap.sh first, then re-run" >&2
+      return 1
+    }
+  elif $UPDATE; then
+    echo "Updating pi..."
+    npm_global install -g --ignore-scripts "${PI_NPM_PKG}@latest"
+  fi
+
+  if command -v pi >/dev/null 2>&1; then
+    echo "pi: $(pi --version 2>/dev/null || echo installed)"
+  elif ! $DRY_RUN; then
+    if command -v mise >/dev/null 2>&1 && mise exec -- pi --version >/dev/null 2>&1; then
+      echo "pi: $(mise exec -- pi --version) (via mise — open a new shell for PATH)"
+    else
+      echo "pi installed but not on PATH — open a new shell and re-run to verify" >&2
+    fi
+  fi
+}
+
+# Wire pi's global AGENTS.md hook to the agentfiles router (see
+# agentfiles/harness/pi.md). pi loads $PI_CODING_AGENT_DIR/AGENTS.md (default
+# ~/.pi/agent) in every session; the profile dirs are selected by the pi()
+# wrappers in profiles/common/agents.sh. Relinks symlinks only — never
+# clobbers a real file.
+ensure_pi_agentfiles() {
+  local router="$HOME/agentfiles/USER-PI.md" dir dest
+  if [[ ! -f "$router" ]]; then
+    echo "pi agentfiles hook: skipped (no $router — clone robinbryce/agentfiles)"
+    return 0
+  fi
+  for dir in "$HOME/.pi/agent" "$HOME/.pi-personal" "$HOME/.pi-justgames"; do
+    dest="$dir/AGENTS.md"
+    if [[ -e "$dest" && ! -L "$dest" ]]; then
+      echo "pi agentfiles hook: skip $dest (real file — not overwriting)" >&2
+      continue
+    fi
+    run ln -sfn "$router" "$dest"
+  done
+  echo "pi: global AGENTS.md -> agentfiles router"
+}
+
 ensure_cursor_ide() {
   if ! $INSTALL_IDE; then
     echo "Cursor IDE: skipped (use --install-ide to install Cursor.app)"
@@ -222,7 +285,10 @@ ensure_agent_config_dirs() {
     "$HOME/.claude-personal" \
     "$HOME/.claude-justgames" \
     "$HOME/.cursor-personal" \
-    "$HOME/.cursor-justgames"
+    "$HOME/.cursor-justgames" \
+    "$HOME/.pi/agent" \
+    "$HOME/.pi-personal" \
+    "$HOME/.pi-justgames"
 }
 
 # Wire terminal agents into cmux's Feed approvals, notifications, and session
@@ -249,6 +315,8 @@ main() {
   ensure_agent_config_dirs
   ensure_claude_code
   ensure_cursor_agent
+  ensure_pi
+  ensure_pi_agentfiles
   ensure_cursor_ide
   ensure_cmux_agent_hooks
 
@@ -259,6 +327,7 @@ Agents bootstrap complete.
 Shell commands (see profiles/common/agents.sh):
   claude / claude-personal / claude-justgames   OAuth via CLAUDE_CONFIG_DIR
   agent / agent-personal / agent-justgames      terminal agent (login: agent login)
+  pi / pi-personal / pi-justgames               profiles via PI_CODING_AGENT_DIR (login: /login)
   cursor / cursor-personal / cursor-justgames   IDE only when Cursor.app installed
 
 API keys: set in project direnv (.env.secret) — not in dotfiles.
