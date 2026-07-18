@@ -79,3 +79,14 @@ fi
 if command -v direnv >/dev/null 2>&1; then
   eval "$(direnv hook bash)"
 fi
+
+# cmux bootstrap strips everything before its end marker on the first prompt,
+# preserving only appended hooks. mise and direnv prepend theirs, so they get
+# wiped in native cmux panes (still broken in 0.64.19). Re-append them after
+# the marker so they survive the strip.
+case "${PROMPT_COMMAND:-}" in
+*__cmux_bash_bootstrap_marker__*)
+  declare -F _mise_hook_prompt_command >/dev/null 2>&1 && PROMPT_COMMAND="$PROMPT_COMMAND;_mise_hook_prompt_command"
+  declare -F _direnv_hook >/dev/null 2>&1 && PROMPT_COMMAND="$PROMPT_COMMAND;_direnv_hook"
+  ;;
+esac
