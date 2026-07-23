@@ -142,6 +142,19 @@ link_cmux_configs() {
 
 link_cmux_configs
 
+link_herdr_config() {
+  # herdr (tmux-like agent multiplexer, installed alongside tmux). The config
+  # binds ctrl+h/j/k/l to herdr-nav for vim-tmux-navigator style navigation, so
+  # the helper has to land on disk before the config references it.
+  link_file "$DOTFILES_ROOT/bin/herdr-nav.sh" "$HOME/.local/bin/herdr-nav"
+  link_file "$DOTFILES_ROOT/config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+  if command -v herdr >/dev/null 2>&1; then
+    herdr config check || echo "herdr: config check failed" >&2
+  fi
+}
+
+link_herdr_config
+
 # agentfiles scope-link helper on PATH (see bin/agentfiles-link.sh):
 # wires a repo's AGENTS.md/CLAUDE.md to an agentfiles scope for cursor-agent
 # and Claude Code.

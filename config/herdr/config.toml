@@ -1,0 +1,42 @@
+# herdr — https://herdr.dev/docs/configuration/
+# Linked to ~/.config/herdr/config.toml by install.sh.
+# Print the full annotated defaults with: herdr --default-config
+# Apply changes to a running server with: herdr server reload-config (prefix+shift+r)
+#
+# tmux is still the daily driver (see home/.tmux.conf); herdr is installed
+# alongside it. Everything below is additive to herdr's defaults -- the prefix
+# stays ctrl+b and prefix+h/j/k/l still move panes, matching the tmux muscle
+# memory.
+
+# Seamless Ctrl+h/j/k/l between herdr panes and Vim/Neovim splits -- the herdr
+# half of the vim-tmux-navigator arrangement. bin/herdr-nav.sh decides per
+# keypress whether to hand the chord to Vim or move herdr's focus; the editor
+# half crosses back out at a split edge. Bare chords (no prefix), so this
+# shadows readline's Ctrl+L (clear) and Ctrl+K (kill line) in non-Vim panes --
+# the same trade-off vim-tmux-navigator makes under tmux.
+#
+# $HOME is expanded because command strings run through /bin/sh -c.
+
+[[keys.command]]
+key = "ctrl+h"
+type = "shell"
+command = "$HOME/.local/bin/herdr-nav left"
+description = "navigate left (vim/herdr)"
+
+[[keys.command]]
+key = "ctrl+j"
+type = "shell"
+command = "$HOME/.local/bin/herdr-nav down"
+description = "navigate down (vim/herdr)"
+
+[[keys.command]]
+key = "ctrl+k"
+type = "shell"
+command = "$HOME/.local/bin/herdr-nav up"
+description = "navigate up (vim/herdr)"
+
+[[keys.command]]
+key = "ctrl+l"
+type = "shell"
+command = "$HOME/.local/bin/herdr-nav right"
+description = "navigate right (vim/herdr)"

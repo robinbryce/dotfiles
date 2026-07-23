@@ -16,6 +16,10 @@ tap "withgraphite/tap"
 brew "withgraphite/tap/graphite"
 brew "git-lfs"
 brew "gnu-sed"
+# herdr — tmux-like, agent-aware multiplexer. Installed alongside tmux, not
+# replacing it; config/herdr/config.toml + bin/herdr-nav.sh keep the
+# vim-tmux-navigator style Ctrl+h/j/k/l navigation working under it.
+brew "herdr"
 brew "jq"
 brew "mise"
 brew "neovim"
