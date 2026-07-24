@@ -4,9 +4,65 @@
 # Apply changes to a running server with: herdr server reload-config (prefix+shift+r)
 #
 # tmux is still the daily driver (see home/.tmux.conf); herdr is installed
-# alongside it. Everything below is additive to herdr's defaults -- the prefix
-# stays ctrl+b and prefix+h/j/k/l still move panes, matching the tmux muscle
-# memory.
+# alongside it.
+#
+# Concept mapping used throughout (see docs/concepts):
+#   tmux session -> herdr workspace   (one per repo / task / investigation)
+#   tmux window  -> herdr tab         (one per activity: edit, logs, server)
+#   tmux pane    -> herdr pane
+# herdr adds a level above all of it -- the named session (`herdr --session x`),
+# a wholly separate server, socket and persisted state. One per agentfiles scope.
+#
+# Keys below only add tmux equivalents where the *concept is the same in both*.
+# Where herdr's model genuinely differs (resize mode, directional pane swap, no
+# layout presets) the native binding is left alone deliberately -- those are
+# worth learning as herdr does them, not emulating.
+#
+# Already identical, so absent here on purpose:
+#   prefix ctrl+b · prefix+c new tab · prefix+n/p next/prev tab
+#   prefix+1..9 select tab · prefix+x close pane · prefix+z zoom
+#   prefix+[ copy mode (and it is vi-style already: v selects, y copies)
+#   prefix+? help · prefix+shift+r reload config (tmux prefix+R)
+
+[keys]
+# tmux prefix+d. herdr's native detach is prefix+q, which is NOT aliased here:
+# in tmux prefix+q is display-panes (harmless), so leaving it bound to detach
+# would turn a muscle-memory no-op into "session vanishes". prefix+q is now free.
+detach = "prefix+d"
+
+# tmux % splits into left/right, " into top/bottom. herdr calls those vertical
+# and horizontal respectively. Native keys kept as the first entry.
+#
+# No tmux `"` alias for the down-split: herdr accepts "prefix+quote" in config
+# (it validates) but the binding never fires -- verified at runtime against
+# 0.7.5, with the `"` keypress itself confirmed to reach the pane. So the
+# down-split stays on herdr's native prefix+minus, which at least draws the
+# horizontal divider it creates.
+split_vertical = ["prefix+v", "prefix+%"]
+split_horizontal = "prefix+minus"
+
+close_tab = ["prefix+shift+x", "prefix+&"]           # tmux &  kill-window
+rename_tab = ["prefix+shift+t", "prefix+comma"]      # tmux ,  rename-window
+rename_workspace = ["prefix+shift+w", "prefix+$"]    # tmux $  rename-session
+cycle_pane_next = ["prefix+tab", "prefix+o"]         # tmux o  select-pane -t :.+
+
+# No tmux `;` alias for last-pane. Same 0.7.5 quirk as `"`: "prefix+;" and
+# "prefix+semicolon" both validate but never fire (the last_pane action itself
+# works -- verified by temporarily binding it to prefix+tab). Rather than invent
+# a third convention that is neither tmux nor herdr, last_pane stays unbound;
+# prefix+tab / prefix+o cycle panes instead.
+
+# tmux prefix+arrows select a pane; herdr uses prefix+h/j/k/l. Both now work.
+focus_pane_left = ["prefix+h", "prefix+left"]
+focus_pane_down = ["prefix+j", "prefix+down"]
+focus_pane_up = ["prefix+k", "prefix+up"]
+focus_pane_right = ["prefix+l", "prefix+right"]
+
+# tmux prefix+s picks a session; under the mapping above that is herdr's
+# workspace picker, which natively lives on prefix+w. Both are bound, so
+# settings moves off prefix+s to make room -- the one displaced native key.
+workspace_picker = ["prefix+w", "prefix+s"]
+settings = "prefix+shift+s"
 
 # Seamless Ctrl+h/j/k/l between herdr panes and Vim/Neovim splits -- the herdr
 # half of the vim-tmux-navigator arrangement. bin/herdr-nav.sh decides per
