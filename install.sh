@@ -147,6 +147,8 @@ link_herdr_config() {
   # binds ctrl+h/j/k/l to herdr-nav for vim-tmux-navigator style navigation, so
   # the helper has to land on disk before the config references it.
   link_file "$DOTFILES_ROOT/bin/herdr-nav.sh" "$HOME/.local/bin/herdr-nav"
+  # herdr-task: multi-repo task workspaces (the tmuxinator replacement).
+  link_file "$DOTFILES_ROOT/bin/herdr-task.sh" "$HOME/.local/bin/herdr-task"
   link_file "$DOTFILES_ROOT/config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
   if command -v herdr >/dev/null 2>&1; then
     herdr config check || echo "herdr: config check failed" >&2

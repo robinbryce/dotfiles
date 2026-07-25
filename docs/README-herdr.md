@@ -183,20 +183,20 @@ within a tab in that repo.
 > per workspace**. Keep `prefix+shift+g` (`worktree create`) for what it's good
 > at: a throwaway branch in a *single* repo.
 
-For a branch-isolated multi-repo task, drive git yourself and point tabs at the
-result. Verified end to end — one workspace, one tab per repo, **each on its own
-branch simultaneously**:
+For a branch-isolated multi-repo task, each repo goes on its own git worktree of
+a shared task branch, and one workspace holds a tab per repo — one workspace, one
+tab per repo, **each on its own branch simultaneously**. Under the hood that is:
 
 ```bash
-task=~/Dev/personal/forestrie/.tasks/mmr-profile
+task=~/Dev/personal/forestrie/.worktrees-herdr/mmr-profile
 for r in canopy arbor univocity; do
   git -C ~/Dev/personal/forestrie/$r worktree add -b mmr-profile $task/$r
 done
 # then: one herdr workspace --cwd $task, one tab --cwd $task/$r per repo
 ```
 
-This is exactly what the proposed [`herdr-task`](#hooks-and-scripts) script
-automates.
+You don't run that by hand — [`herdr-task`](#binherdr-tasksh--the-tmuxinator-replacement)
+does exactly this. Verified end to end.
 
 ### How it meshes with cmux and neovim
 
@@ -247,35 +247,67 @@ The herdr side of the nvim navigation integration. Not called directly — herdr
 invokes it via the `ctrl+hjkl` bindings. Degrades gracefully: no pane id or no
 `jq` → plain pane movement, no vim awareness.
 
-### `bin/herdr-task.sh` (proposed — the tmuxinator replacement)
+### `bin/herdr-task.sh` — the tmuxinator replacement
 
 herdr has **no tmuxinator equivalent**, and this is the gap most felt: the
 [`config/tmuxinator/*.yml`](../config/tmuxinator) layouts have no direct port.
-The native answer is a script over `herdr workspace create` / `tab create` /
-`pane split`.
-
-Proposed shape:
+[`herdr-task`](../bin/herdr-task.sh) (linked to `~/.local/bin/herdr-task`) fills
+it for multi-repo work, driving `herdr workspace create` / `tab create` and
+`git worktree`.
 
 ```bash
 herdr-task <task-name> <repo>...
 # e.g. herdr-task mmr-profile canopy arbor univocity
 ```
 
-which would:
+Run it **from inside the scope's herdr session**. It:
 
-1. `git worktree add -b <task-name>` each repo into a task dir,
-2. `herdr workspace create --cwd <task-dir> --label <task-name>`,
-3. one `herdr tab create --cwd <task-dir>/<repo> --label <repo>` per repo.
+1. `git worktree add -b <task>` each repo into `<scope-root>/.worktrees-herdr/<task>/<repo>`,
+2. creates a workspace labelled `<task>` in the ambient session,
+3. adds a `root` tab (at the task dir, for whole-task git status) plus one tab
+   per repo, each a bare shell in its worktree,
+4. focuses the workspace and its first repo tab.
 
-**Not yet written** — it is blocked on three convention choices:
+**Conventions** (the three questions this script settled):
 
-1. **Where task worktrees live** — `.tasks/` inside the forestrie tree, or a
-   sibling dir?
-2. **Branch naming** — does the branch always equal the task name?
-3. **Agent auto-start** — should each repo tab auto-launch an agent, or open a
-   bare shell?
+| Question | Decision |
+|----------|----------|
+| Where task worktrees live | `<scope-root>/.worktrees-herdr/<task>/<repo>` |
+| How the scope root is known | **derived**, not configured — see below |
+| Branch naming | branch **==** task name |
+| Task-name format | lowercase kebab (`^[a-z0-9]+(-[a-z0-9]+)*$`), enforced |
+| Agent auto-start | **no** — bare shell (see below) |
 
-Once those are decided the script is straightforward to build and test.
+**Scope root is derived, never configured twice.** The root is the herdr
+session directory, which is the agentfiles scope dir (forestrie → its repo tree).
+Rather than keep a second copy of that scope→dir mapping, the script derives it
+from where you are: parent of your current repo's git top-level, or — if you are
+already inside a `.worktrees-herdr` tree — the scope root above it. So the single
+place that "configures" it is the directory you launch the session in. Override
+with `--root <dir>` or `$HERDR_TASK_ROOT` when running from outside the scope.
+A wrong guess fails loudly: each named repo must exist as a git repo under the
+resolved root, or it is skipped.
+
+**Why bare shells, not auto-launched agents.** herdr classifies an agent from
+the pane's foreground process whichever way the pane started, so auto-launching
+would only save the typing — while starting an agent in repos you only meant to
+reference, in whichever role the bare command defaults to. Launch one when you
+want it (cmux agent button, or just run `claude` / `codex` / `pi`); the sidebar
+picks it up immediately. The one thing auto-launch would buy — a fully populated
+attention sidebar you can walk away from — isn't worth spending an agent per repo
+by default.
+
+**Options / behaviour:**
+
+- `--root <dir>` / `$HERDR_TASK_ROOT` — scope root override.
+- `--base <ref>` — base new branches on `<ref>` (default: each repo's HEAD).
+- **Re-runnable / idempotent** — existing worktrees, workspace and tabs are
+  reused, so re-running `herdr-task <task> …` reattaches rather than duplicating.
+  Removing a worktree dir and re-running re-adds it on the existing branch.
+- Requires `$HERDR_SESSION` (i.e. a herdr pane) and `jq`.
+
+Because worktrees sit under the scope root — which is not itself a git repo —
+they need no per-repo `.gitignore` entry.
 
 ---
 
