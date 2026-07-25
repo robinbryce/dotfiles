@@ -311,15 +311,69 @@ they need no per-repo `.gitignore` entry.
 
 ---
 
+## Cheat sheet — sessions & tasks
+
+### Start a session
+
+Launch it **from the scope root**, and name it after the scope:
+
+```bash
+cd ~/Dev/personal/forestrie && herdr --session forestrie
+```
+
+The `cd` is not cosmetic. The launch directory becomes the session's base, and
+`herdr-task` derives the scope root from where you are — so launching from
+`$HOME` would leave the initial pane at `$HOME` and force every `herdr-task` to
+pass `--root`. Launch from the scope root and everything downstream just works.
+The same `herdr --session forestrie` **reattaches** if the session already runs,
+so it's safe to run from any fresh cmux terminal. (Run it in cmux, never inside
+tmux — both use `ctrl+b`.)
+
+> Optional: a per-scope shell alias (e.g. `alias fmux='cd ~/Dev/personal/forestrie && herdr --session forestrie'`)
+> is the one sanctioned place to encode a scope→dir mapping — it doesn't
+> duplicate anything, since nothing else stores it.
+
+### Start a task (multi-repo)
+
+From inside the session:
+
+```bash
+herdr-task mmr-profile canopy arbor univocity
+```
+
+Creates a `mmr-profile` workspace with a tab per repo, each on its own
+`mmr-profile` worktree branch. Re-run the same line any time to reattach.
+
+### Exit, with persistence
+
+herdr persists to disk, so "exit" is really "how completely":
+
+| You want to… | Do | What persists |
+|--------------|----|----------------|
+| Step away, leave everything **running** | `prefix+d` (detach) | panes keep running; `herdr --session forestrie` drops you back in |
+| Free the resources but **keep the layout** | `herdr session stop forestrie` | processes end; workspaces + tabs are restored (fresh shells) on next `herdr --session forestrie` |
+| **Discard** the session entirely | `herdr session stop forestrie && herdr session delete forestrie` | nothing — the persisted session is gone (git worktrees on disk remain) |
+
+**Tasks persist independently of the session.** A task is a workspace plus git
+worktrees on disk:
+
+| You want to… | Do | What persists |
+|--------------|----|----------------|
+| Leave a task, work elsewhere | switch/`prefix+shift+d` close the workspace | worktrees stay on disk; `herdr-task mmr-profile …` re-opens the workspace on them |
+| Finish a task for good | close the workspace, then in each repo:<br>`git -C <repo> worktree remove .worktrees-herdr/<task>/<repo>` | nothing (delete the branch too if merged) |
+
+Detaching or stopping the **session** never touches a task's worktrees or
+branches — those only go when you `git worktree remove` them.
+
+---
+
 ## Quick reference
 
 ```bash
-herdr                      # start / attach the default session
-herdr --session forestrie  # a named session (one per scope)
-herdr session list
-herdr session attach work
+herdr                      # start / attach the default (unnamed) session
+herdr session list         # all sessions + running/stopped
+herdr session attach work  # attach a named session by name
 herdr server reload-config # apply config.toml live  (prefix+shift+r)
-herdr server stop          # end session, stop its panes
 herdr --default-config     # print the full annotated defaults
 herdr config check         # validate config.toml
 ```
