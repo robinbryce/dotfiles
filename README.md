@@ -73,8 +73,11 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 Installed via `brew bundle` during bootstrap:
 
 `bash`, `curl`, `direnv`, `fzf`, `gettext` (envsubst), `gh`, `git`, `git-lfs`,
-`gnu-sed`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`, `tmux`,
-`tmuxinator`, `wget`, `yq`
+`gnu-sed`, `herdr`, `jq`, `mise`, `neovim`, `openssh`, `ripgrep`, `rustup`,
+`tmux`, `tmuxinator`, `wget`, `yq`
+
+`herdr` (a tmux-like, agent-aware multiplexer) is installed alongside tmux, not
+replacing it — see [docs/README-herdr.md](docs/README-herdr.md).
 
 Cask: `cmux` (Ghostty-based terminal)
 

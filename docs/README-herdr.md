@@ -1,0 +1,296 @@
+# herdr
+
+[herdr](https://herdr.dev) is a tmux-like, agent-aware terminal multiplexer —
+one Rust binary that persists panes and shows each pane's agent state
+(idle / working / blocked / done) in a sidebar.
+
+**herdr is installed alongside tmux, not replacing it.** tmux (see
+[`home/.tmux.conf`](../home/.tmux.conf)) is still the daily driver inside cmux.
+herdr is available to grow into. Nothing here changes the tmux setup.
+
+Verified against **herdr 0.7.5**. Where a claim was checked at runtime it says so;
+0.x moves fast, so re-check anything surprising with `herdr --default-config`.
+
+---
+
+## Integration with the dotfiles
+
+Everything is versioned in this repo and linked by
+[`install.sh`](../install.sh) (`link_herdr_config`), following the same
+symlink-from-repo pattern as tmux, cmux and ghostty:
+
+| Repo file | Linked to | Purpose |
+|-----------|-----------|---------|
+| [`config/herdr/config.toml`](../config/herdr/config.toml) | `~/.config/herdr/config.toml` | keybindings + vim-nav commands |
+| [`bin/herdr-nav.sh`](../bin/herdr-nav.sh) | `~/.local/bin/herdr-nav` | herdr side of vim/herdr navigation |
+| `brew "herdr"` in [`Brewfile`](../Brewfile) | — | installs the binary |
+
+`install.sh` runs `herdr config check` after linking, so a broken config fails
+the install rather than surfacing later. Apply edits to a running server with
+`herdr server reload-config` (bound to `prefix+shift+r`) — no restart needed.
+
+The neovim half of the navigation integration lives in a **separate repo**
+(`robinbryce/neovim-configs`, checked out at `~/Dev/tooling/neovim/`), not here.
+See [Neovim integration](#neovim-integration) below.
+
+---
+
+## Concept model
+
+herdr has one more level than tmux. Its own docs say what each level is for, and
+the whole integration is built on this mapping:
+
+| tmux | herdr | scoped to |
+|------|-------|-----------|
+| session | **workspace** | one repo / task / investigation |
+| window | **tab** | one activity (edit, logs, server, review) |
+| pane | **pane** | one process |
+| *(nothing above session)* | **session** | separate server, socket, persisted state |
+
+Layered onto the existing setup:
+
+```
+cmux            context boundary — work / justgames / forestrie / personal
+ └─ herdr session      one per agentfiles scope (herdr --session forestrie)
+     └─ workspace      a task or a standing repo
+         └─ tab        an activity, or (for multi-repo tasks) a repo
+             └─ pane   a process
+```
+
+**cmux stays the outermost boundary.** It already carries per-workspace colour,
+the agent-launch buttons (`cmd+shift+c` Claude, `cmd+t` Codex, `cmd+shift+a`
+Cursor, `cmd+shift+i` pi) and browser panes, and it matches the agentfiles
+scopes whose entire purpose is never crossing streams. A herdr **session** sits
+one level in, one per scope — this is the level that gives a separate socket,
+which matters because herdr's agent-control API is per-session, so scope
+isolation becomes literal.
+
+> **Don't run herdr inside tmux.** Both use `ctrl+b`; tmux swallows the prefix.
+> Give herdr its own cmux surface. cmux's own pane-focus keys are
+> `ctrl+opt+hjkl`, which stay clear of herdr's `ctrl+hjkl`, so the layers nest.
+
+---
+
+## Customized keybindings
+
+Full source with rationale: [`config/herdr/config.toml`](../config/herdr/config.toml).
+
+The rule was: **add a tmux binding only where the concept is the same in both.**
+This is not a tmux emulation layer — where herdr's model genuinely differs, its
+native binding is left alone to be learned as-is. Native keys are kept as the
+first entry in each list, so nothing native is lost.
+
+### Already identical — no config needed
+
+`prefix ctrl+b` · `prefix+c` new tab · `prefix+n`/`p` next/prev tab ·
+`prefix+1..9` select tab · `prefix+x` close pane · `prefix+z` zoom ·
+`prefix+[` copy mode (**already vi-style**: `v` selects, `y` copies — same as
+tmux.conf) · `prefix+?` help · `prefix+shift+r` reload config (= tmux `prefix+R`).
+
+### Added tmux aliases
+
+| Key | Action | tmux origin |
+|-----|--------|-------------|
+| `prefix+d` | detach | tmux `prefix+d` |
+| `prefix+%` | split right (native `prefix+v`) | tmux `%` |
+| `prefix+&` | close tab (native `prefix+shift+x`) | tmux `&` kill-window |
+| `prefix+,` | rename tab (native `prefix+shift+t`) | tmux `,` |
+| `prefix+$` | rename workspace (native `prefix+shift+w`) | tmux `$` rename-session |
+| `prefix+o` | cycle pane (native `prefix+tab`) | tmux `o` |
+| `prefix+←↓↑→` | focus pane (native `prefix+hjkl`) | tmux `prefix+arrows` |
+| `prefix+s` | workspace picker (native `prefix+w`) | tmux `s` choose-tree |
+
+Every one of these was confirmed registered in herdr's own keybind overlay
+(`prefix+?`), not just by `herdr config check`.
+
+### Two deliberate divergences
+
+- **`prefix+q` is NOT aliased to detach.** In tmux `prefix+q` is display-panes
+  (harmless); leaving herdr's default detach there would turn a reflex into a
+  vanished session. Detach is `prefix+d` only; `prefix+q` is left free.
+- **`settings` moved to `prefix+shift+s`** so `prefix+s` could become the
+  workspace picker (the tmux session-picker equivalent). This is the one
+  displaced native binding.
+
+### Two tmux keys that cannot be bound (herdr 0.7.5)
+
+Both **pass `herdr config check` but silently never fire** — verified at
+runtime, including confirming the keypress itself reaches the pane and that the
+underlying action works when bound to a different key:
+
+- **`prefix+"`** (tmux down-split) — `"prefix+quote"` validates, no-ops. Down-split
+  stays on native `prefix+minus`.
+- **`prefix+;`** (tmux last-pane) — `"prefix+;"` and `"prefix+semicolon"` both
+  validate, no-op. `last_pane` is left unbound; use `prefix+tab`/`prefix+o` to
+  cycle. (If a fix lands upstream, this is the first thing to revisit.)
+
+### Learn these natively — they have no clean tmux equivalent
+
+| herdr | what | tmux habit to unlearn |
+|-------|------|------------------------|
+| `prefix+r` then `hjkl`, `esc` | resize **mode** | repeatable `prefix+C-arrow` |
+| `prefix+shift+hjkl` | **directional** pane swap | `{` / `}` rotation |
+| *(none)* | no layout presets | `prefix+Space`, `M-1..7` |
+| *(automatic)* | persistence is built in | tmux-resurrect / continuum, `prefix+C-s`/`C-r` |
+| `prefix+g` | session navigator | *(no analogue)* |
+| `prefix+b` | toggle sidebar | *(herdr-specific)* |
+
+---
+
+## Workflow
+
+### Standing repos vs task workspaces
+
+For a repo you simply live in (canopy), one workspace per repo is fine — the
+tmux-session habit ports directly.
+
+The interesting case is a **task that spans several repos** — forestrie is ~31
+repos and most tasks touch 2–3. The recommended shape is a **task-scoped
+workspace with one tab per repo**:
+
+```
+session forestrie
+├── workspace "canopy"            standing repo
+├── workspace "mmr-profile"       a task, spanning 3 repos
+│   ├── tab canopy      → …/canopy
+│   ├── tab arbor       → …/arbor
+│   └── tab univocity   → …/univocity
+└── workspace "release-1.4"
+    ├── tab release-orchestrator
+    └── tab helm-charts
+```
+
+**Why one workspace, tabs as the repo axis** (not one workspace per repo):
+
+1. **The sidebar rolls agent state up per workspace.** A task-scoped workspace
+   gives *one* attention indicator for the whole task — if the arbor agent is
+   blocked, the task lights up. Split across three repo-workspaces, that
+   grouping is lost. This roll-up is the main reason to prefer herdr over tmux
+   for multi-repo work.
+2. **Repos you cross-reference in one task should switch at tab speed**
+   (`prefix+1/2/3`, `prefix+n/p`), not workspace-picker speed.
+
+Mechanically this works because `workspace create`, `tab create` and
+`pane split` **all accept `--cwd` and `--env`** — verified: each tab's shell
+lands in its own repo, and `new_cwd = "follow"` (the default) keeps splits
+within a tab in that repo.
+
+### Branch isolation with worktrees
+
+> **herdr's built-in `worktree create` cannot do multi-repo.** Verified:
+> `--workspace` and `--cwd` are mutually exclusive, and each call spawns its own
+> new workspace under `~/.herdr/worktrees/<repo>/<branch>` — strictly **one repo
+> per workspace**. Keep `prefix+shift+g` (`worktree create`) for what it's good
+> at: a throwaway branch in a *single* repo.
+
+For a branch-isolated multi-repo task, drive git yourself and point tabs at the
+result. Verified end to end — one workspace, one tab per repo, **each on its own
+branch simultaneously**:
+
+```bash
+task=~/Dev/personal/forestrie/.tasks/mmr-profile
+for r in canopy arbor univocity; do
+  git -C ~/Dev/personal/forestrie/$r worktree add -b mmr-profile $task/$r
+done
+# then: one herdr workspace --cwd $task, one tab --cwd $task/$r per repo
+```
+
+This is exactly what the proposed [`herdr-task`](#hooks-and-scripts) script
+automates.
+
+### How it meshes with cmux and neovim
+
+- **cmux** — a herdr session lives on its own cmux surface, one per scope. The
+  cmux agent buttons still launch agents into whichever herdr pane is focused;
+  herdr then classifies and tracks them in its sidebar. Because every
+  herdr level is `--cwd`-based, the `agentfiles-link` wiring resolves per repo
+  automatically — each repo tab's agent picks up the right `AGENTS.md` with no
+  extra step.
+- **neovim** — `<C-h/j/k/l>` crosses seamlessly between nvim splits and herdr
+  panes, the same feel as vim-tmux-navigator under tmux. See below.
+
+### Neovim integration
+
+Seamless `<C-h/j/k/l>` between nvim splits and herdr panes, mirroring
+vim-tmux-navigator. Two cooperating halves:
+
+- **herdr side** — [`bin/herdr-nav.sh`](../bin/herdr-nav.sh), bound to bare
+  `ctrl+hjkl`. On each press it checks the focused pane's foreground process: if
+  it's nvim, forward the chord into the pane; otherwise move herdr's focus.
+- **editor side** — in `neovim-configs` (`lua/plugins/tmux-navigator.lua`, in
+  the `lazy-basic` and `lazy-fullstack` worktrees). Gated on `$HERDR_PANE_ID`:
+  inside herdr it moves within nvim and, at a split edge, crosses out with
+  `herdr pane focus`. **Without** `$HERDR_PANE_ID` it dispatches to
+  `NvimTmuxNavigate*` exactly as before — so the tmux path is byte-identical.
+
+Implementation note (why the script, not the community plugin): herdr gives
+custom **shell** keybindings `HERDR_ACTIVE_PANE_ID` but **not** `HERDR_PANE_ID`,
+so `herdr pane --current` does not resolve and the pane id must be passed
+explicitly. The script does this; a verbatim copy of the community plugin would
+have misfired.
+
+Trade-off inherited from vim-tmux-navigator: bare `ctrl+l`/`ctrl+k` shadow
+readline's clear-screen / kill-line in **non-nvim** panes. Switch to
+`alt+hjkl` in the config if that bites.
+
+Related: `~/.config/nvim` is a symlink to the `lazy-basic` config, and `EDITOR`
+is plain `nvim` (not `NVIM_APPNAME=nv nvim`) — a single config/data dir avoids
+two entry points fighting over one `lazy-lock.json`.
+
+---
+
+## Hooks and scripts
+
+### `bin/herdr-nav.sh` (exists)
+
+The herdr side of the nvim navigation integration. Not called directly — herdr
+invokes it via the `ctrl+hjkl` bindings. Degrades gracefully: no pane id or no
+`jq` → plain pane movement, no vim awareness.
+
+### `bin/herdr-task.sh` (proposed — the tmuxinator replacement)
+
+herdr has **no tmuxinator equivalent**, and this is the gap most felt: the
+[`config/tmuxinator/*.yml`](../config/tmuxinator) layouts have no direct port.
+The native answer is a script over `herdr workspace create` / `tab create` /
+`pane split`.
+
+Proposed shape:
+
+```bash
+herdr-task <task-name> <repo>...
+# e.g. herdr-task mmr-profile canopy arbor univocity
+```
+
+which would:
+
+1. `git worktree add -b <task-name>` each repo into a task dir,
+2. `herdr workspace create --cwd <task-dir> --label <task-name>`,
+3. one `herdr tab create --cwd <task-dir>/<repo> --label <repo>` per repo.
+
+**Not yet written** — it is blocked on three convention choices:
+
+1. **Where task worktrees live** — `.tasks/` inside the forestrie tree, or a
+   sibling dir?
+2. **Branch naming** — does the branch always equal the task name?
+3. **Agent auto-start** — should each repo tab auto-launch an agent, or open a
+   bare shell?
+
+Once those are decided the script is straightforward to build and test.
+
+---
+
+## Quick reference
+
+```bash
+herdr                      # start / attach the default session
+herdr --session forestrie  # a named session (one per scope)
+herdr session list
+herdr session attach work
+herdr server reload-config # apply config.toml live  (prefix+shift+r)
+herdr server stop          # end session, stop its panes
+herdr --default-config     # print the full annotated defaults
+herdr config check         # validate config.toml
+```
+
+- Docs: <https://herdr.dev/docs> · Concepts, Keyboard, Configuration, Socket API
+- Detach: `prefix+d` (this config) — panes keep running, `herdr` reattaches
