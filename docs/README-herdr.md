@@ -13,6 +13,78 @@ Verified against **herdr 0.7.5**. Where a claim was checked at runtime it says s
 
 ---
 
+## Keyboard shortcut cheat sheet
+
+Quick lookup for the shortcuts reached for most often.
+
+### cmux
+
+The outer layer these panes live inside — not herdr. herdr's own bindings are
+covered in full in [Customized keybindings](#customized-keybindings) below.
+
+| Key | Action |
+|-----|--------|
+| `cmd+shift+r` | Rename workspace |
+| `ctrl+<N>` | Select tab (surface) N |
+| `cmd+<N>` | Select workspace N |
+| `ctrl+cmd+]` | Next workspace |
+| `ctrl+cmd+[` | Previous workspace |
+| `cmd+shift+enter` | Pane zoom (full screen pane) |
+| `cmd+b` | Show workspace bar (sidebar) |
+
+Verified against cmux's own shortcut registry (`cmux docs shortcuts` →
+`cmux-shortcuts.ts`, ids `renameWorkspace`, `selectSurfaceByNumber`,
+`selectWorkspaceByNumber`, `nextSidebarTab`/`prevSidebarTab` — labeled
+"Next/Previous workspace" in the data despite the `SidebarTab` id in the
+name, `toggleSplitZoom`, `toggleSidebar`). Note: current cmux has no
+`option+N` binding for per-number selection — only `ctrl+N` (tab/surface)
+and `cmd+N` (workspace) — so "select pane N" and "select tab N" are the same
+binding, not two separate shortcuts.
+
+### herdr
+
+`prefix` = `ctrl+b`. Effective bindings in this setup — natives plus this
+repo's aliases from [`config/herdr/config.toml`](../config/herdr/config.toml).
+Full rationale for each is in [Customized keybindings](#customized-keybindings)
+and [Learn these natively](#learn-these-natively---they-have-no-clean-tmux-equivalent)
+below; this table is just the lookup.
+
+| Key | Action |
+|-----|--------|
+| `prefix+d` | Detach |
+| `prefix+?` | Help |
+| `prefix+shift+r` | Reload config |
+| `prefix+g` | Session navigator (`goto`) |
+| `prefix+shift+s` | Settings |
+| `prefix+shift+n` | New workspace |
+| `prefix+$` | Rename workspace |
+| `prefix+shift+d` | Close workspace |
+| `prefix+w` / `prefix+s` | Workspace picker |
+| `prefix+shift+g` | New worktree |
+| `prefix+b` | Toggle sidebar (workspace view) |
+| `prefix+c` | New tab |
+| `prefix+,` | Rename tab |
+| `prefix+&` | Close tab |
+| `prefix+1..9` | Switch to tab N |
+| `prefix+n` / `prefix+p` | Next / previous tab |
+| `prefix+v` | Split vertical |
+| `prefix+minus` | Split horizontal |
+| `prefix+x` | Close pane |
+| `prefix+z` | Zoom pane (fullscreen) |
+| `prefix+hjkl` / `prefix+←↓↑→` | Focus pane |
+| `prefix+o` / `prefix+tab` | Cycle pane |
+| `prefix+r` then `hjkl`, `esc` | Resize mode |
+| `prefix+shift+p` | Rename pane |
+| `prefix+[` | Copy mode (`v` select, `y` copy) |
+| `prefix+e` | Edit scrollback |
+| `ctrl+hjkl` (no prefix) | Navigate panes / nvim splits |
+
+Not listed: actions unbound by default (`previous_workspace`, `next_workspace`,
+`switch_workspace`, `last_pane`, agent-focus bindings) — see
+`herdr --default-config` if you want to claim one of these.
+
+---
+
 ## Integration with the dotfiles
 
 Everything is versioned in this repo and linked by
@@ -260,12 +332,33 @@ herdr-task <task-name> <repo>...
 # e.g. herdr-task mmr-profile canopy arbor univocity
 ```
 
+Each `<repo>` is also tried as a **named collection** first: if
+`$HERDR_REPOS_<REPO>` (repo name upper-cased, dashes → underscores) is set,
+its words replace that token; the literal name is only used when no such
+variable exists. Define these in the scope's `.envrc` so a task can pull in a
+standing group of repos by one word:
+
+```bash
+# ~/Dev/personal/forestrie/.envrc
+export HERDR_REPOS_ALL="devdocs forestrie-agents canopy arbor univocity mandate forestrie-cli univocity-tools arbor-flux forest-1"
+export HERDR_REPOS_CANOPY="devdocs forestrie-agents canopy arbor forestrie-cli"
+
+herdr-task mmr-profile all      # every repo in HERDR_REPOS_ALL
+herdr-task mmr-profile canopy   # the canopy bundle, not just the canopy repo
+```
+
+Collections can overlap or be mixed with literal repo names on the same
+command line; repeats (a repo named directly and pulled in by a collection,
+or by two overlapping collections) are silently deduped, first occurrence
+wins.
+
 Run it **from inside the scope's herdr session**. It:
 
 1. `git worktree add -b <task>` each repo into `<scope-root>/.worktrees-herdr/<task>/<repo>`,
 2. creates a workspace labelled `<task>` in the ambient session,
-3. adds a `root` tab (at the task dir, for whole-task git status) plus one tab
-   per repo, each a bare shell in its worktree,
+3. adds a `1:root` tab (at the task dir, for whole-task git status) plus one
+   numbered `N:<repo>` tab per repo, each a bare shell in its worktree --
+   numbering makes herdr's prefix+N tab-select binding intuitive,
 4. focuses the workspace and its first repo tab.
 
 **Conventions** (the three questions this script settled):
@@ -308,6 +401,77 @@ by default.
 
 Because worktrees sit under the scope root — which is not itself a git repo —
 they need no per-repo `.gitignore` entry.
+
+### `bin/herdr-dispatch.sh` — drive agents in a task workspace
+
+`herdr-task` builds the stage; [`herdr-dispatch`](../bin/herdr-dispatch.sh)
+puts actors on it. It starts a **named** agent in a repo tab and submits a
+prompt to it, for the execution half of the
+[fan-out pattern](#fan-out-single-context-to-decide-agents-to-execute).
+
+```bash
+herdr-dispatch <task> <repo> --prompt-file <path>
+herdr-dispatch <task> --fanout ./prompts     # prompts/<repo>.md -> that repo
+herdr-dispatch <task> --status
+```
+
+This does **not** contradict "no agent auto-start" above. That decision is
+about not spending an agent on every repo you merely *reference*;
+`herdr-dispatch` starts agents only in the repos you are actually dispatching
+work to, on demand.
+
+Agents are named `<task>-<repo>`, because herdr agent names are session-global
+while tab labels are only workspace-unique — two concurrent tasks would
+otherwise both want `canopy`.
+
+**The two failure modes it guards** (both observed in practice):
+
+| Failure | What you see | Guard |
+|---|---|---|
+| **Silent prompt drop** | `herdr agent prompt` returns success, the text never appears, `state_change_seq` unchanged. Seen when prompting within ~15s of `agent start`, while status *already* reads `idle` | Settle after start, then verify the sequence advanced across the submission; retry, and fail loudly rather than leave you waiting on an agent that was never asked |
+| **Blocked on permissions** | Agents launch in manual mode and stop at the first permission prompt — silently, from the coordinator's point of view | `--permission-mode <mode>` passed through to the agent. Deliberately **not** defaulted: the script will not answer permission prompts for you, because that is a decision, not a mechanism |
+
+**Results come back as PRs and tracker updates, never scraped terminal text.**
+`--status` reports liveness so you know when to look; `herdr agent read` is for
+diagnosing a stuck agent. Terminal output includes the whole scrollback and
+banner, and is not a data channel.
+
+- `--permission-mode <mode>` — `acceptEdits` for unattended edits with dangerous
+  operations still prompting; `bypassPermissions` only when you mean it.
+- `--kind <kind>` — agent kind (default `claude`).
+- `$HERDR_DISPATCH_SETTLE` (default 8s), `$HERDR_DISPATCH_TRIES` (default 3).
+- Idempotent on start — an already-running agent is reused, not restarted.
+- Requires `$HERDR_SESSION` and `jq`.
+
+### Fan-out: single context to decide, agents to execute
+
+The pattern these two scripts serve, and its limit.
+
+**Fan out to execute. Do not fan out to decide.** Per-repo agents are good at
+well-specified, independent work: each holds one repo's conventions, build and
+tests, and they run in parallel with failures contained. They are structurally
+bad at the thing multi-repo work most needs — noticing that two repos disagree.
+Cross-repo insights are *connections*, and an agent scoped to one repo cannot
+see them: a name that means one thing in canopy and another in arbor, a
+dependency that was recorded but never real, a document that contradicts its own
+companion. Those surface only in a single context holding several repos at once.
+
+The failure mode is specific: fan out before the cross-repo understanding
+exists, and you get N locally-sensible, globally-wrong implementations, each
+defensible inside its own repo.
+
+So the sequence is:
+
+1. **One agent, many repos** — read, connect, decide. Write the decision down
+   (ADR / ARC) so it outlives the context that produced it.
+2. **Write the plan** with a master section and one subsection per repo.
+3. **Fan out** — one agent per repo, each given its subsection.
+
+**The plan is the interface**, and it has a falsifiable test: a per-repo section
+is ready to dispatch when it is self-contained enough to paste into a fresh
+agent that has read none of the discussion. If you find yourself explaining
+context in the prompt that the plan should have carried, the plan is not
+finished — fix the plan, not the prompt.
 
 ---
 
