@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Clone or migrate neovim-configs under ~/Dev/tooling/neovim and link NVIM_APPNAME dirs.
+# Clone or migrate neovim-configs under ~/Dev/tooling/neovim and link NVIM_APPNAME
+# dirs (nv, nvf, nvi). Also links ~/.config/nvim -> the same lazy-basic worktree
+# as nv, so plain `nvim` (no NVIM_APPNAME) reads that config too.
 set -euo pipefail
 
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -99,12 +101,12 @@ for legacy_base in "$HOME/Desktop/personal/neovim" "$HOME/Dev/personal/neovim"; 
   done
 done
 
-for pair in lazy-basic:nv lazy-fullstack:nvf lazy-infra:nvi; do
+for pair in lazy-basic:nv lazy-basic:nvim lazy-fullstack:nvf lazy-infra:nvi; do
   branch="${pair%%:*}"
   app="${pair##*:}"
   wt_path="$NVIM_ROOT/$branch"
 
-  if [[ "$PROFILE" == "linux-minimal" && "$app" != "nv" ]]; then
+  if [[ "$PROFILE" == "linux-minimal" && "$branch" != "lazy-basic" ]]; then
     continue
   fi
 
