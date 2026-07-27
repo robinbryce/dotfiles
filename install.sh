@@ -149,6 +149,8 @@ link_herdr_config() {
   link_file "$DOTFILES_ROOT/bin/herdr-nav.sh" "$HOME/.local/bin/herdr-nav"
   # herdr-task: multi-repo task workspaces (the tmuxinator replacement).
   link_file "$DOTFILES_ROOT/bin/herdr-task.sh" "$HOME/.local/bin/herdr-task"
+  # herdr-dispatch: start and drive named agents in a herdr-task workspace.
+  link_file "$DOTFILES_ROOT/bin/herdr-dispatch.sh" "$HOME/.local/bin/herdr-dispatch"
   link_file "$DOTFILES_ROOT/config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
   if command -v herdr >/dev/null 2>&1; then
     herdr config check || echo "herdr: config check failed" >&2

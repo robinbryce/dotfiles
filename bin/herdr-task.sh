@@ -6,11 +6,19 @@
 #   herdr-task <task-name> <repo>...
 #   herdr-task mmr-profile canopy arbor univocity
 #
+# Each <repo> is also tried as a named collection: if $HERDR_REPOS_<REPO> (repo
+# upper-cased, dashes -> underscores) is set, its words are used in place of
+# the literal name. Define these in the scope's .envrc, e.g.
+#   HERDR_REPOS_ALL="devdocs canopy arbor univocity forestrie-cli"
+#   herdr-task mmr-profile all
+#
 # Produces, in the ambient herdr session:
 #   workspace "<task>"
-#     tab "root"   -> <scope-root>/.worktrees-herdr/<task>          (overview)
-#     tab "<repo>" -> <scope-root>/.worktrees-herdr/<task>/<repo>   (per repo)
-# with each repo checked out on branch "<task>" in its own worktree.
+#     tab "1:root"   -> <scope-root>/.worktrees-herdr/<task>          (overview)
+#     tab "N:<repo>" -> <scope-root>/.worktrees-herdr/<task>/<repo>   (per repo)
+# with each repo checked out on branch "<task>" in its own worktree. Tabs are
+# numbered -- root is always 1, repos take the next free slot -- so herdr's
+# prefix+N tab-select binding is intuitive; numbers are stable across re-runs.
 #
 # Design decisions (see docs/README-herdr.md "Hooks and scripts"):
 #   * Worktrees live at <scope-root>/.worktrees-herdr/<task>/<repo>. The scope
@@ -27,33 +35,81 @@
 
 set -euo pipefail
 
-die() { echo "herdr-task: $*" >&2; exit 1; }
+die() {
+  echo "herdr-task: $*" >&2
+  exit 1
+}
 note() { echo "herdr-task: $*" >&2; }
 
 BASE=""
 ROOT="${HERDR_TASK_ROOT:-}"
 
 usage() {
-  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --root) ROOT="${2:?--root needs a path}"; shift 2 ;;
-    --base) BASE="${2:?--base needs a ref}"; shift 2 ;;
-    -h | --help) usage 0 ;;
-    --) shift; while [ $# -gt 0 ]; do args+=("$1"); shift; done ;;
-    -*) die "unknown option: $1 (see --help)" ;;
-    *) args+=("$1"); shift ;;
+  --root)
+    ROOT="${2:?--root needs a path}"
+    shift 2
+    ;;
+  --base)
+    BASE="${2:?--base needs a ref}"
+    shift 2
+    ;;
+  -h | --help) usage 0 ;;
+  --)
+    shift
+    while [ $# -gt 0 ]; do
+      args+=("$1")
+      shift
+    done
+    ;;
+  -*) die "unknown option: $1 (see --help)" ;;
+  *)
+    args+=("$1")
+    shift
+    ;;
   esac
 done
 set -- "${args[@]:-}"
 
 [ $# -ge 2 ] || die "usage: herdr-task <task-name> <repo>...  (see --help)"
-TASK="$1"; shift
+TASK="$1"
+shift
 REPOS=("$@")
+
+# --- expand named repo collections -------------------------------------------
+# Each <repo> token is tried first as a collection name: if
+# $HERDR_REPOS_<TOKEN> (token upper-cased, dashes -> underscores) is set and
+# non-empty, its words replace the token entirely -- the literal token is only
+# kept when no such variable is set. Lets a scope's .envrc define reusable
+# groups, e.g. HERDR_REPOS_ALL="devdocs canopy arbor ..." so
+# `herdr-task <task> all` opens every repo in one go. Duplicates (a token
+# appearing directly and via a collection, or across overlapping collections)
+# are dropped, first occurrence wins, so a repeated repo can't end up racing
+# itself for the same tab number below.
+declare -A seen_repo
+expanded=()
+for repo in "${REPOS[@]}"; do
+  var="HERDR_REPOS_$(tr '[:lower:]-' '[:upper:]_' <<<"$repo")"
+  val="${!var:-}"
+  if [ -n "$val" ]; then
+    # shellcheck disable=SC2206 -- intentional word-splitting of the collection
+    tokens=($val)
+  else
+    tokens=("$repo")
+  fi
+  for t in "${tokens[@]}"; do
+    [ -n "${seen_repo[$t]:-}" ] && continue
+    seen_repo[$t]=1
+    expanded+=("$t")
+  done
+done
+REPOS=("${expanded[@]}")
 
 # --- preconditions -----------------------------------------------------------
 
@@ -79,17 +135,17 @@ command -v jq >/dev/null 2>&1 || die "jq not on PATH"
 if [ -z "$ROOT" ]; then
   phys="$(pwd -P)"
   case "$phys" in
-    # Already inside a task worktree (a likely spot for a re-run, since that is
-    # where the script leaves you): climb back out to the scope root, don't
-    # treat .worktrees-herdr/<task> as the root.
-    */.worktrees-herdr/*) ROOT="${phys%%/.worktrees-herdr/*}" ;;
-    *)
-      if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
-        ROOT="$(dirname "$top")"
-      else
-        ROOT="$phys"
-      fi
-      ;;
+  # Already inside a task worktree (a likely spot for a re-run, since that is
+  # where the script leaves you): climb back out to the scope root, don't
+  # treat .worktrees-herdr/<task> as the root.
+  */.worktrees-herdr/*) ROOT="${phys%%/.worktrees-herdr/*}" ;;
+  *)
+    if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+      ROOT="$(dirname "$top")"
+    else
+      ROOT="$phys"
+    fi
+    ;;
   esac
 fi
 ROOT="${ROOT/#\~/$HOME}"
@@ -160,7 +216,7 @@ if [ -z "$ws" ]; then
   # Label the default tab -- it sits at the task-dir root, handy for whole-task
   # git status / running things across every repo at once.
   root_tab="$(jq -r '.result.workspace.active_tab_id // empty' <<<"$created")"
-  [ -n "$root_tab" ] && herdr tab rename "$root_tab" root >/dev/null 2>&1 || true
+  [ -n "$root_tab" ] && herdr tab rename "$root_tab" 1:root >/dev/null 2>&1 || true
 else
   note "workspace  : $ws (reused)"
 fi
@@ -169,16 +225,39 @@ fi
 
 existing_tabs="$(herdr tab list --workspace "$ws" 2>/dev/null |
   jq -r '.result.tabs[].label')"
+existing_names="$(sed -E 's/^[0-9]+://' <<<"$existing_tabs")"
+
+# Tab numbers must stay stable across re-runs (so prefix+N muscle memory
+# doesn't shift under you), but the repo set can change between runs -- so
+# track which numbers are already taken and hand each new tab the lowest free
+# one >= 2 (1 is root), rather than assuming a contiguous 2..N run.
+declare -A taken_nums
+while IFS= read -r label; do
+  n="${label%%:*}"
+  [[ "$n" =~ ^[0-9]+$ ]] && taken_nums[$n]=1
+done <<<"$existing_tabs"
+next_tab_num() {
+  # Sets $NEXT_TAB_NUM rather than echoing: echo would force a command
+  # substitution, which runs this function in a subshell and silently
+  # discards its update to taken_nums, letting later calls reuse a number.
+  local n=2
+  while [ -n "${taken_nums[$n]:-}" ]; do n=$((n + 1)); done
+  taken_nums[$n]=1
+  NEXT_TAB_NUM=$n
+}
+
 first_repo_tab=""
 for repo in "${ok_repos[@]}"; do
-  if grep -qxF "$repo" <<<"$existing_tabs"; then
+  if grep -qxF "$repo" <<<"$existing_names"; then
     tid="$(herdr tab list --workspace "$ws" 2>/dev/null |
-      jq -r --arg l "$repo" '.result.tabs[] | select(.label==$l) | .tab_id' | head -n1)"
+      jq -r --arg r "$repo" '.result.tabs[] | select((.label | sub("^[0-9]+:";"")) == $r) | .tab_id' | head -n1)"
     note "tab '$repo': reused"
   else
-    tid="$(herdr tab create --workspace "$ws" --cwd "$TASK_DIR/$repo" --label "$repo" --no-focus 2>/dev/null |
+    next_tab_num
+    label="$NEXT_TAB_NUM:$repo"
+    tid="$(herdr tab create --workspace "$ws" --cwd "$TASK_DIR/$repo" --label "$label" --no-focus 2>/dev/null |
       jq -r '.result.tab.tab_id')"
-    note "tab '$repo': created"
+    note "tab '$repo': created ($label)"
   fi
   [ -z "$first_repo_tab" ] && first_repo_tab="$tid"
 done
