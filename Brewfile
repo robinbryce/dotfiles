@@ -2,6 +2,7 @@
 # Re-run bootstrap or `brew bundle` after editing.
 
 brew "bash"
+cask "basictex"    # minimal TeX Live; run tlmgr for extra packages (see flip-internal/white-paper)
 cask "cmux"
 cask "linear"
 brew "curl"

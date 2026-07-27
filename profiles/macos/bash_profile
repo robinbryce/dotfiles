@@ -24,6 +24,13 @@ if command -v brew >/dev/null 2>&1; then
   unset _brew_prefix _brew_bin
 fi
 
+if [ -d /Library/TeX/texbin ]; then
+  case ":$PATH:" in
+  *":/Library/TeX/texbin:"*) ;;
+  *) export PATH="/Library/TeX/texbin:$PATH" ;;
+  esac
+fi
+
 if [ -d "$HOME/.local/bin" ]; then
   case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
