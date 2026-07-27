@@ -127,6 +127,7 @@ ensure_brew_bundle() {
   echo "Installing Brewfile packages..."
   run brew update
   run brew trust dopplerhq/cli 2>/dev/null || true
+  run brew trust rjyo/moshi 2>/dev/null || true
   run brew bundle --file="$BREWFILE" --no-upgrade
   if command -v git-lfs >/dev/null 2>&1; then
     run git lfs install --skip-repo

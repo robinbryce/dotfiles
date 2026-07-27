@@ -22,6 +22,11 @@ brew "gnu-sed"
 brew "herdr"
 brew "jq"
 brew "mise"
+tap "rjyo/moshi"
+# moshi-hook — bridges AI coding agent approvals to the Moshi mobile app and
+# pairs this machine for Moshi's SSH/Mosh remote access. `bin/install.sh`
+# runs `moshi-hook host setup` once installed (skipped if already paired).
+brew "rjyo/moshi/moshi-hook"
 brew "neovim"
 brew "openssh"
 brew "ripgrep"

@@ -198,6 +198,28 @@ install_graphite_cli() {
 
 install_graphite_cli
 
+setup_moshi_hook() {
+  # moshi-hook (installed via Brewfile, tap rjyo/moshi): bridges AI coding
+  # agent approvals to the Moshi mobile app. `host setup` pairs this machine
+  # for Moshi's SSH/Mosh remote access -- distinct from `moshi-hook pair`,
+  # which pairs individual agent hooks and needs a pairing token entered by
+  # hand, so it stays a manual step.
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    return 0
+  fi
+  if ! command -v moshi-hook >/dev/null 2>&1; then
+    return 0
+  fi
+  if moshi-hook host list 2>/dev/null | grep -q .; then
+    echo "moshi-hook: host already paired"
+    return 0
+  fi
+  echo "Setting up moshi-hook host access (may prompt for sudo to enable Remote Login)..."
+  moshi-hook host setup
+}
+
+setup_moshi_hook
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   link_file "$DOTFILES_ROOT/home/.bash_profile" "$HOME/.bash_profile"
 fi
