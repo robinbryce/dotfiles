@@ -95,6 +95,7 @@ symlink-from-repo pattern as tmux, cmux and ghostty:
 |-----------|-----------|---------|
 | [`config/herdr/config.toml`](../config/herdr/config.toml) | `~/.config/herdr/config.toml` | keybindings + vim-nav commands |
 | [`bin/herdr-nav.sh`](../bin/herdr-nav.sh) | `~/.local/bin/herdr-nav` | herdr side of vim/herdr navigation |
+| [`bin/just-claude.sh`](../bin/just-claude.sh) | `~/.local/bin/just-claude` | claude cli wrapper — turns a `herdr-task`-generated `SKILLS_PATH` into `--plugin-dir` flags |
 | `brew "herdr"` in [`Brewfile`](../Brewfile) | — | installs the binary |
 
 `install.sh` runs `herdr config check` after linking, so a broken config fails
@@ -401,6 +402,33 @@ by default.
 
 Because worktrees sit under the scope root — which is not itself a git repo —
 they need no per-repo `.gitignore` entry.
+
+**Skills auto-load: `SKILLS_PATH` + `just-claude`.** Claude Code has no
+setting for extra skill directories — only `.claude/skills` (not this repo
+set's `just-agents/skills` convention) and the CLI's `--plugin-dir` flag. So
+`herdr-task` also (re)writes `<task-dir>/.envrc`, setting `SKILLS_PATH` to a
+colon-separated, priority-ordered (command-line argument order) list of
+absolute paths, one per repo:
+
+| Repo | Path contributed |
+|------|-------------------|
+| any repo | `<repo>/just-agents/skills` |
+| a repo named `just-agents` | `<repo>/workflow/skills` — its own skills live there, not under a nested `just-agents/`; `vendored/` is ignored for now |
+
+Only the block between the `# --- herdr-task managed: skills-path ... ---`
+markers is touched on each run — an existing `.envrc`'s hand-written content
+(secrets, per-task env, like a real `curator-mcp/.envrc` fetching
+`OPS_MCP_GATEWAY_TOKEN` from Doppler) is left alone. A brand-new file starts
+with `source_up_if_exists` so scope-level `.envrc` (e.g. `HERDR_REPOS_*`)
+still cascades down. `direnv allow` runs automatically if `direnv` is on
+`PATH`.
+
+[`just-claude`](../bin/just-claude.sh) (linked to `~/.local/bin/just-claude`)
+is the consumer: use it instead of `claude` inside a task dir and it reads
+`$SKILLS_PATH`, turning each entry into a `--plugin-dir <path>` flag before
+`exec`-ing the real `claude`. Template:
+[`bin/herdr-task.envrc.tmpl`](../bin/herdr-task.envrc.tmpl), read from beside
+the script (symlink-resolved, so it's found however `herdr-task` was invoked).
 
 ### `bin/herdr-dispatch.sh` — drive agents in a task workspace
 
