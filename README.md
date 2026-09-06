@@ -36,14 +36,29 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
 5. **Optional ops git:** `~/dotfiles/setup-macos.sh --with-ops-git`  
    Enables `robin0f7` identity under `~/Dev/tooling/ops/`
 
-6. **Language runtimes** (after main bootstrap):
+6. **Tailscale:** bootstrap installs the Homebrew `tailscale` formula and
+   starts `tailscaled` as a background service (skip with `--skip-tailscale`).
+   On macOS, **only** this open-source daemon can act as a Tailscale SSH
+   *server* — both GUI variants (App Store and Standalone from
+   tailscale.com) reject `sudo tailscale set --ssh`. Do not run
+   `/Applications/Tailscale.app` alongside the formula; if the GUI app is
+   present, bootstrap warns you to quit it and remove the old
+   `~/.local/bin/tailscale` wrapper (from an earlier bootstrap) so PATH hits
+   the formula CLI.
+
+   First-run login is manual if not already connected: `tailscale up`. Then
+   enable Tailscale SSH: `sudo tailscale set --ssh`. On this CLI-only path,
+   MagicDNS needs `100.100.100.100` set as the DNS server by hand (GUI apps
+   do this automatically).
+
+7. **Language runtimes** (after main bootstrap):
 
    ```bash
    ~/dotfiles/bin/languages-bootstrap.sh
    ```
 
-7. **Agent CLIs** (terminal; defers Cursor IDE). Installs Claude Code,
-   Cursor Agent, and the pi coding agent (pi needs node from step 6, and
+8. **Agent CLIs** (terminal; defers Cursor IDE). Installs Claude Code,
+   Cursor Agent, and the pi coding agent (pi needs node from step 7, and
    links its global `AGENTS.md` to `~/agentfiles/USER-PI.md` when the
    agentfiles clone is present — see `agentfiles/harness/pi.md`):
 
@@ -54,13 +69,13 @@ Neovim configs live in a sibling repo; this repo links `NVIM_APPNAME` profiles.
    pi-personal        # once: /login (or ANTHROPIC_API_KEY via project direnv)
    ```
 
-8. **tmux TPM** (once):
+9. **tmux TPM** (once):
 
    ```bash
    git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
    ```
 
-9. **Tmuxinator** — project layouts in `config/tmuxinator/` (symlinked by `install.sh`):
+10. **Tmuxinator** — project layouts in `config/tmuxinator/` (symlinked by `install.sh`):
 
    ```bash
    devmux              # tmuxinator start main
@@ -184,7 +199,7 @@ Work git keys (`~/.ssh/id_justgames`) stay separate — see `git/gitconfig-justg
 
 ```bash
 git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
-~/dotfiles/install.sh
+~/dotfiles/install.sh --with-tailscale
 ```
 
 Auto selects profile `linux-minimal`. Set `DOTFILES_ROLE=ssh-host` in `local.sh`.
@@ -193,10 +208,14 @@ Auto selects profile `linux-minimal`. Set `DOTFILES_ROLE=ssh-host` in `local.sh`
 
 ```bash
 git clone git@github.com:robinbryce/dotfiles.git ~/dotfiles
-~/dotfiles/install.sh --profile linux
+~/dotfiles/install.sh --profile linux --with-tailscale
 ```
 
 Set `DOTFILES_ROLE=linux-laptop` in `local.sh`. Install neovim/tmux/direnv via your distro.
+
+`--with-tailscale` is opt-in (unlike everything else `install.sh` does, this
+needs sudo — the official installer adds a repo, installs the package, and
+enables the systemd service). First-run login is manual: `tailscale up`.
 
 ## The model (six-month reminder)
 

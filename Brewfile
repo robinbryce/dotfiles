@@ -32,6 +32,12 @@ brew "neovim"
 brew "openssh"
 brew "ripgrep"
 brew "rustup"
+# tailscale — open-source tailscaled (CLI + daemon). On macOS this is the
+# only variant that can act as a Tailscale SSH *server*; both GUI builds
+# (App Store and Standalone) are sandboxed and reject `tailscale set --ssh`.
+# Do not run the GUI app alongside this formula — see ensure_tailscale in
+# bootstrap-macos.sh. `tailscale up` and `sudo tailscale set --ssh` stay manual.
+brew "tailscale"
 # tmux pinned to 3.6b — installed via local/pinned tap by bootstrap-macos.sh
 # (tmuxinator 3.4.0 does not support tmux 3.7+)
 brew "tmuxinator"

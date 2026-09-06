@@ -6,6 +6,7 @@ DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE="auto"
 WITH_OPS_GIT=false
 SKIP_NEOVIM=false
+WITH_TAILSCALE=false
 
 usage() {
   cat <<'EOF'
@@ -14,6 +15,9 @@ usage: install.sh [options]
   --profile macos|linux|linux-minimal|auto   default: auto
   --with-ops-git                            enable ~/Dev/tooling/ops/ identity
   --skip-neovim                             skip bin/install-neovim.sh
+  --with-tailscale                          install tailscale (Linux profiles only;
+                                             may prompt for sudo -- opt-in since this
+                                             script is otherwise sudo-free)
   -h, --help
 EOF
 }
@@ -30,6 +34,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-neovim)
       SKIP_NEOVIM=true
+      shift
+      ;;
+    --with-tailscale)
+      WITH_TAILSCALE=true
       shift
       ;;
     -h | --help)
@@ -201,6 +209,29 @@ install_graphite_cli() {
 
 install_graphite_cli
 
+install_tailscale() {
+  # Opt-in (unlike everything else in this script): the official installer
+  # needs sudo (adds a repo, installs the package, enables the systemd
+  # service), and this script is otherwise sudo-free. macOS installs tailscale
+  # via Brewfile/bootstrap-macos.sh instead, which registers the background
+  # service via `brew services`.
+  if ! $WITH_TAILSCALE; then
+    return 0
+  fi
+  if [[ "$PROFILE" != "linux" && "$PROFILE" != "linux-minimal" ]]; then
+    echo "tailscale: skipped (macOS installs via Brewfile/bootstrap-macos.sh)" >&2
+    return 0
+  fi
+  if command -v tailscale >/dev/null 2>&1; then
+    echo "tailscale: already installed"
+    return 0
+  fi
+  echo "Installing tailscale (official installer; may prompt for sudo)..."
+  curl -fsSL https://tailscale.com/install.sh | sh
+}
+
+install_tailscale
+
 setup_moshi_hook() {
   # moshi-hook (installed via Brewfile, tap rjyo/moshi): bridges AI coding
   # agent approvals to the Moshi mobile app. `host setup` pairs this machine
@@ -248,5 +279,6 @@ Next steps:
   - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
   - tmuxinator layouts: config/tmuxinator/*.yml (devmux, muxper, tmuxinator start …)
   - edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE, optional git includes)
+  - tailscale: tailscale up  (first-run login; see README for MagicDNS note)
 
 EOF

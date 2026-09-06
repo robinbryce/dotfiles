@@ -15,6 +15,7 @@ SKIP_LAYOUT=false
 SKIP_DOTFILES=false
 SKIP_NEOVIM=false
 WITH_OPS_GIT=false
+SKIP_TAILSCALE=false
 
 usage() {
   cat <<'EOF'
@@ -29,6 +30,7 @@ usage: bootstrap-macos.sh [options]
   --skip-dotfiles        skip install.sh (symlinks only via other steps)
   --skip-neovim          pass --skip-neovim to install.sh
   --with-ops-git         pass --with-ops-git to install.sh
+  --skip-tailscale       skip registering the tailscaled background service
   -h, --help
 
 Typical new Mac:
@@ -49,6 +51,7 @@ while [[ $# -gt 0 ]]; do
     --skip-dotfiles) SKIP_DOTFILES=true; shift ;;
     --skip-neovim) SKIP_NEOVIM=true; shift ;;
     --with-ops-git) WITH_OPS_GIT=true; shift ;;
+    --skip-tailscale) SKIP_TAILSCALE=true; shift ;;
     -h | --help) usage; exit 0 ;;
     *)
       echo "unknown option: $1" >&2
@@ -222,6 +225,72 @@ ensure_bash_login_shell() {
   run sudo chsh -s "$bash_path" "$USER"
 }
 
+# tailscaled needs root for the tunnel interface, so `brew services
+# start/stop tailscale` always runs under sudo, registering a system-scope
+# LaunchDaemon rather than a user-scope LaunchAgent. Per `brew services
+# --help`, a plain (non-sudo) `brew services list` only ever shows
+# ~/Library/LaunchAgents services -- it will never see this one, verified
+# against that same help text. So checking its state needs sudo too.
+tailscale_formula_service_started() {
+  sudo brew services list 2>/dev/null | grep -q "^tailscale.*started"
+}
+
+tailscale_gui_daemon_running() {
+  pgrep -f '/Applications/Tailscale.app/Contents/MacOS/Tailscale' >/dev/null 2>&1 \
+    || pgrep -f 'io.tailscale.ipn.macsys.network-extension' >/dev/null 2>&1
+}
+
+remove_tailscale_gui_cli_shim() {
+  local shim="$HOME/.local/bin/tailscale"
+  local gui_bin="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+  [[ -f "$shim" ]] || return 0
+  if grep -qF "$gui_bin" "$shim" 2>/dev/null; then
+    if $DRY_RUN; then
+      echo "[dry-run] would remove GUI-app CLI wrapper at $shim"
+    else
+      rm -f "$shim"
+      echo "tailscale: removed GUI-app CLI wrapper at $shim"
+    fi
+  fi
+}
+
+ensure_tailscale() {
+  if $SKIP_TAILSCALE; then
+    echo "skip: tailscale"
+    return 0
+  fi
+
+  local gui_app="/Applications/Tailscale.app"
+
+  if [[ -d "$gui_app" ]]; then
+    echo "tailscale: Tailscale.app is installed but cannot serve Tailscale SSH" >&2
+    echo "  (both App Store and Standalone GUI builds are sandboxed — only the" >&2
+    echo "  Homebrew tailscaled daemon supports \`sudo tailscale set --ssh\`)." >&2
+    echo "  Quit Tailscale from the menu bar, disable Open at Login, and move" >&2
+    echo "  $gui_app to Trash before relying on the formula daemon." >&2
+    if tailscale_gui_daemon_running; then
+      echo "tailscale: GUI daemon is still running — quit it first, then re-run bootstrap" >&2
+      return 1
+    fi
+    remove_tailscale_gui_cli_shim
+  fi
+
+  if ! command -v tailscale >/dev/null 2>&1; then
+    echo "tailscale: not installed (check brew bundle step)" >&2
+    return 0
+  fi
+  if $DRY_RUN; then
+    echo "[dry-run] would ensure tailscaled is running via brew services"
+    return 0
+  fi
+  if tailscale_formula_service_started; then
+    echo "tailscale: service already running"
+    return 0
+  fi
+  echo "Starting tailscaled as a background service (sudo required)..."
+  sudo brew services start tailscale
+}
+
 run_install_dotfiles() {
   if $SKIP_DOTFILES; then
     echo "skip: install.sh"
@@ -242,6 +311,7 @@ main() {
   ensure_homebrew
   ensure_brew_bundle
   ensure_tmux_pinned
+  ensure_tailscale
   ensure_dev_layout
   ensure_bash_login_shell
   run_install_dotfiles
@@ -254,6 +324,10 @@ Next:
   - open a new terminal (login shell is Homebrew bash 5)
   - tmux TPM (once): git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
   - SSH keys → GitHub; edit ~/.config/dotfiles/local.sh (DOTFILES_ROLE)
+  - tailscale: tailscale up  (first-run login, if needed)
+    then: sudo tailscale set --ssh  (Homebrew tailscaled only; GUI apps cannot)
+    MagicDNS on this path needs 100.100.100.100 set as DNS by hand
+    if Tailscale.app is installed: quit it and remove it -- do not run both
   - optional: bootstrap-macos.sh --with-ops-git
   - language runtimes: ~/dotfiles/bin/languages-bootstrap.sh
   - agent CLIs: ~/dotfiles/bin/agents-bootstrap.sh
