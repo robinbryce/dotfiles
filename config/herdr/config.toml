@@ -65,6 +65,32 @@ focus_pane_right = ["prefix+l", "prefix+right"]
 workspace_picker = ["prefix+w", "prefix+s"]
 settings = "prefix+shift+s"
 
+# Cycle the sidebar's Spaces (workspaces) and Agents sections directly,
+# without opening the picker. Bare punctuation/letters, not cmd/alt --
+# checked against Ghostty's default keybinds (super+0..9 = tab switching,
+# macos-option-as-alt unset means Option produces compose characters), so
+# nothing here gets swallowed before it reaches herdr.
+#   ( / )   tmux's own switch-client -p/-n live on these in stock tmux
+previous_workspace = "prefix+("
+next_workspace = "prefix+)"
+#   a       unbound, mnemonic for "agent"; shift pairs with it same as
+#           this file's other shift+letter binds (prefix+shift+w, etc.)
+previous_agent = "prefix+shift+a"
+next_agent = "prefix+a"
+
+# Numeric direct-jump, one modifier tier below the existing tab tier
+# (bare prefix+1..9 = switch_tab). shift+1..9 for workspaces mirrors
+# herdr's own --default-config example. ctrl+1..9 for agents instead of
+# the suggested alt+1..9 -- alt+digit hits the same macOS compose-key
+# issue as alt+n/p above (e.g. option+1 = "¡" on a US layout), so ctrl is
+# used here as the "explicit modified chord" herdr's docs call reliable.
+# Picker equivalents: workspace_picker above (prefix+w/s) already covers
+# spaces; goto (prefix+g, native) is the closest cross-workspace/pane
+# fuzzy picker and already reaches agent panes, so no separate binding
+# is added for it.
+switch_workspace = "prefix+shift+1..9"
+focus_agent = "prefix+ctrl+1..9"
+
 # Seamless Ctrl+h/j/k/l between herdr panes and Vim/Neovim splits -- the herdr
 # half of the vim-tmux-navigator arrangement. bin/herdr-nav.sh decides per
 # keypress whether to hand the chord to Vim or move herdr's focus; the editor
@@ -97,3 +123,13 @@ key = "ctrl+l"
 type = "shell"
 command = "$HOME/.local/bin/herdr-nav right"
 description = "navigate right (vim/herdr)"
+
+[ui]
+show_agent_labels_on_pane_borders = true
+
+[ui.toast]
+delivery = "terminal"
+
+[theme]
+name = "catppuccin"
+auto_switch = false

@@ -60,8 +60,12 @@ below; this table is just the lookup.
 | `prefix+$` | Rename workspace |
 | `prefix+shift+d` | Close workspace |
 | `prefix+w` / `prefix+s` | Workspace picker |
+| `prefix+(` / `prefix+)` | Previous / next workspace (sidebar Spaces) |
+| `prefix+shift+1..9` | Switch to workspace N |
 | `prefix+shift+g` | New worktree |
 | `prefix+b` | Toggle sidebar (workspace view) |
+| `prefix+a` / `prefix+shift+a` | Next / previous agent (sidebar Agents) |
+| `prefix+ctrl+1..9` | Focus agent N |
 | `prefix+c` | New tab |
 | `prefix+,` | Rename tab |
 | `prefix+&` | Close tab |
@@ -79,9 +83,8 @@ below; this table is just the lookup.
 | `prefix+e` | Edit scrollback |
 | `ctrl+hjkl` (no prefix) | Navigate panes / nvim splits |
 
-Not listed: actions unbound by default (`previous_workspace`, `next_workspace`,
-`switch_workspace`, `last_pane`, agent-focus bindings) — see
-`herdr --default-config` if you want to claim one of these.
+Not listed: actions still unbound by default (`last_pane`) — see
+`herdr --default-config` if you want to claim it.
 
 ---
 
@@ -175,6 +178,28 @@ tmux.conf) · `prefix+?` help · `prefix+shift+r` reload config (= tmux `prefix+
 
 Every one of these was confirmed registered in herdr's own keybind overlay
 (`prefix+?`), not just by `herdr config check`.
+
+### Switching the sidebar's Spaces and Agents sections
+
+`previous_workspace`/`next_workspace`/`switch_workspace` and `previous_agent`/
+`next_agent`/`focus_agent` are unbound by default. Bound here on bare
+punctuation/letters/ctrl, deliberately avoiding `cmd` and `alt` — both were
+tried first and hit real conflicts verified against Ghostty's own defaults:
+`super+0..9` is claimed for tab switching (`ghostty +show-config --default`),
+and `macos-option-as-alt` is unset, so Option produces a compose/dead-key
+character (e.g. `option+n` → a diacritic) instead of an Alt-modified keypress.
+
+| Key | Action | Why |
+|-----|--------|-----|
+| `prefix+(` / `prefix+)` | previous/next workspace | tmux itself binds `switch-client -p/-n` to these |
+| `prefix+shift+1..9` | switch to workspace N | herdr's own `--default-config` example for `switch_workspace` |
+| `prefix+a` / `prefix+shift+a` | next/previous agent | `a` for agent, unbound; shift-pairs like this file's other shift+letter binds |
+| `prefix+ctrl+1..9` | focus agent N | `ctrl` chord instead of herdr's suggested `alt+1..9`, which hits the same Option compose-key issue (e.g. `option+1` → `¡` on a US layout) |
+
+Spaces already have a picker (`workspace_picker`, native `prefix+w`/`prefix+s`
+alias above) — no separate binding needed. Agents have no dedicated picker
+action; `goto` (`prefix+g`, native session navigator) is the closest
+cross-workspace/pane fuzzy picker and already reaches agent panes.
 
 ### Two deliberate divergences
 
