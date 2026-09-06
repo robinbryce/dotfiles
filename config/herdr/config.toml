@@ -1,3 +1,4 @@
+onboarding = false
 # herdr — https://herdr.dev/docs/configuration/
 # Linked to ~/.config/herdr/config.toml by install.sh.
 # Print the full annotated defaults with: herdr --default-config

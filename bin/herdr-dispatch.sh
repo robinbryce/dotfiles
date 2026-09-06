@@ -83,8 +83,9 @@ ws="$(herdr workspace list 2>/dev/null |
 [ -n "$ws" ] || die "no workspace labelled '$TASK' — run: herdr-task $TASK <repo>..."
 
 pane_for_repo() {
-  # Tab labels are "N:<repo>" (herdr-task numbers them for prefix+N select);
-  # match on the repo part so the tab number doesn't need to be known here.
+  # Tab labels are "N:<repo>", where N mirrors herdr's own tab number (see
+  # herdr-task) and can change when a tab is recreated; match on the repo part
+  # so the number never has to be known here.
   local repo="$1" tid
   tid="$(herdr tab list --workspace "$ws" 2>/dev/null |
     jq -r --arg r "$repo" '.result.tabs[] | select((.label | sub("^[0-9]+:";"")) == $r) | .tab_id' | head -n1)"

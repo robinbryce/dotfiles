@@ -14,11 +14,11 @@
 #
 # Produces, in the ambient herdr session:
 #   workspace "<task>"
-#     tab "1:root"   -> <scope-root>/.worktrees-herdr/<task>          (overview)
+#     tab "N:root"   -> <scope-root>/.worktrees-herdr/<task>          (overview)
 #     tab "N:<repo>" -> <scope-root>/.worktrees-herdr/<task>/<repo>   (per repo)
-# with each repo checked out on branch "<task>" in its own worktree. Tabs are
-# numbered -- root is always 1, repos take the next free slot -- so herdr's
-# prefix+N tab-select binding is intuitive; numbers are stable across re-runs.
+# with each repo checked out on branch "<task>" in its own worktree. Each label
+# is prefixed with herdr's own tab number, so it names the key that herdr's
+# prefix+N binding uses to select it.
 #
 # Design decisions (see docs/README-herdr.md "Hooks and scripts"):
 #   * Worktrees live at <scope-root>/.worktrees-herdr/<task>/<repo>. The scope
@@ -32,6 +32,11 @@
 #     foreground process either way, so auto-launching would only save the
 #     typing -- at the cost of starting an agent in repos you only meant to
 #     reference. Launch one when you want it (cmux button, or just run it).
+#   * Worktrees, workspace and tabs are reconciled independently, so a re-run
+#     restores whatever is missing. A workspace outlives its tabs (a stopped or
+#     crashed session restores workspaces; tabs can be closed by hand), so
+#     re-running after a crash rebuilds the tab layout on the worktrees that
+#     are already there.
 
 set -euo pipefail
 
@@ -61,11 +66,49 @@ resolve_script_dir() {
 SCRIPT_DIR="$(resolve_script_dir)"
 ENVRC_TEMPLATE="$SCRIPT_DIR/herdr-task.envrc.tmpl"
 
+# Tab labels are "<n>:<name>", where <n> mirrors herdr's own tab number for the
+# prefix+N binding (see the numbering pass at the end). Matching is always on
+# <name>, so strip the prefix first; a label without one is its own name.
+strip_num() {
+  local l="$1"
+  if [[ "$l" == *:* ]] && [[ "${l%%:*}" =~ ^[0-9]+$ ]]; then
+    printf '%s' "${l#*:}"
+  else
+    printf '%s' "$l"
+  fi
+}
+
+# Associative arrays (repo dedup, tab numbering) need bash 4+. macOS still ships
+# 3.2 as /bin/bash, so a PATH that finds it ahead of homebrew's would otherwise
+# fail with a bare "declare: -A: invalid option" partway through.
+[ "${BASH_VERSINFO[0]:-0}" -ge 4 ] ||
+  die "needs bash 4+ (running ${BASH_VERSION:-unknown}); put homebrew's bash ahead of /bin/bash on PATH"
+
+# Every herdr call here is load-bearing, so none of them may fail quietly. With
+# `set -e` and `pipefail`, the old `herdr ... 2>/dev/null | jq ...` idiom killed
+# the whole script the moment the herdr end failed -- printing nothing, so a
+# dead session looked exactly like a successful run that just happened to stop
+# after the worktrees. Route calls through here instead: herdr's own stderr is
+# captured and reported, and the caller decides what is fatal.
+HERDR_ERR="$(mktemp -t herdr-task)"
+trap 'rm -f "$HERDR_ERR"' EXIT
+herdr_call() {
+  local out rc=0
+  out="$(herdr "$@" 2>"$HERDR_ERR")" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    note "'herdr $*' failed (exit $rc): $(tr '\n' ' ' <"$HERDR_ERR")"
+    return "$rc"
+  fi
+  printf '%s' "$out"
+}
+
 BASE=""
 ROOT="${HERDR_TASK_ROOT:-}"
 
 usage() {
-  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+  # Header comment block == the help text: everything from line 2 to the first
+  # blank line, so it cannot drift out of sync when the block grows.
+  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -118,7 +161,8 @@ for repo in "${REPOS[@]}"; do
   var="HERDR_REPOS_$(tr '[:lower:]-' '[:upper:]_' <<<"$repo")"
   val="${!var:-}"
   if [ -n "$val" ]; then
-    # shellcheck disable=SC2206 -- intentional word-splitting of the collection
+    # Intentional word-splitting of the collection.
+    # shellcheck disable=SC2206
     tokens=($val)
   else
     tokens=("$repo")
@@ -145,6 +189,16 @@ command -v jq >/dev/null 2>&1 || die "jq not on PATH"
 # there is nothing sensible to attach to.
 [ -n "${HERDR_SESSION:-}" ] ||
   die "not inside a herdr session (\$HERDR_SESSION unset). Run this from a herdr pane."
+
+# $HERDR_SESSION only proves a herdr pane once existed here: it is inherited by
+# everything the pane spawned and outlives the session itself, so after a crash
+# (or `herdr session stop`) a restored terminal still looks like a herdr pane.
+# Probe the socket before doing any work, so an unreachable session says so
+# rather than leaving a set of worktrees with no workspace attached to them.
+herdr_call workspace list >/dev/null || die "herdr session '$HERDR_SESSION' is not answering on its socket --
+  it has crashed or been stopped, or \$HERDR_SESSION is stale in this shell.
+  Reattach and re-run from inside it:   herdr --session $HERDR_SESSION
+  ('herdr session list' shows what is running.)"
 
 # --- resolve the scope root --------------------------------------------------
 # Precedence: explicit --root/$HERDR_TASK_ROOT, else derive from cwd. Inside the
@@ -282,66 +336,113 @@ fi
 # Re-running herdr-task for the same task reattaches: an existing workspace with
 # this label is reused, and only missing repo tabs are added.
 
-ws="$(herdr workspace list 2>/dev/null |
-  jq -r --arg l "$TASK" '.result.workspaces[] | select(.label==$l) | .workspace_id' | head -n1)"
+ws_json="$(herdr_call workspace list)" || die "could not list workspaces"
+ws="$(jq -r --arg l "$TASK" \
+  '[.result.workspaces[] | select(.label == $l) | .workspace_id][0] // empty' <<<"$ws_json")"
 
 if [ -z "$ws" ]; then
-  created="$(herdr workspace create --cwd "$TASK_DIR" --label "$TASK" --no-focus 2>/dev/null)"
-  ws="$(jq -r '.result.workspace.workspace_id' <<<"$created")"
-  [ -n "$ws" ] && [ "$ws" != null ] || die "failed to create workspace"
+  created="$(herdr_call workspace create --cwd "$TASK_DIR" --label "$TASK" --no-focus)" ||
+    die "failed to create workspace '$TASK'"
+  ws="$(jq -r '.result.workspace.workspace_id // empty' <<<"$created")"
+  [ -n "$ws" ] || die "failed to create workspace '$TASK' (no workspace_id in: $created)"
   note "workspace  : $ws (created)"
   # Label the default tab -- it sits at the task-dir root, handy for whole-task
   # git status / running things across every repo at once.
   root_tab="$(jq -r '.result.workspace.active_tab_id // empty' <<<"$created")"
-  [ -n "$root_tab" ] && herdr tab rename "$root_tab" 1:root >/dev/null 2>&1 || true
+  if [ -n "$root_tab" ]; then
+    # Bare name for now; the numbering pass below prefixes it.
+    herdr_call tab rename "$root_tab" root >/dev/null || note "warn: could not label the root tab"
+  fi
 else
   note "workspace  : $ws (reused)"
 fi
 
 # --- one tab per repo --------------------------------------------------------
+# Tabs are reconciled one repo at a time against what the workspace actually
+# has, because a workspace routinely outlives its tabs: herdr restores the
+# workspace when a stopped or crashed session comes back, and tabs get closed
+# by hand. Anything missing is (re-)created, which is what makes a re-run
+# *restore* the original layout rather than merely reattach to the remains.
 
-existing_tabs="$(herdr tab list --workspace "$ws" 2>/dev/null |
-  jq -r '.result.tabs[].label')"
-existing_names="$(sed -E 's/^[0-9]+://' <<<"$existing_tabs")"
+tabs_json="$(herdr_call tab list --workspace "$ws")" ||
+  die "could not list the tabs of workspace $ws"
 
-# Tab numbers must stay stable across re-runs (so prefix+N muscle memory
-# doesn't shift under you), but the repo set can change between runs -- so
-# track which numbers are already taken and hand each new tab the lowest free
-# one >= 2 (1 is root), rather than assuming a contiguous 2..N run.
-declare -A taken_nums
-while IFS= read -r label; do
-  n="${label%%:*}"
-  [[ "$n" =~ ^[0-9]+$ ]] && taken_nums[$n]=1
-done <<<"$existing_tabs"
-next_tab_num() {
-  # Sets $NEXT_TAB_NUM rather than echoing: echo would force a command
-  # substitution, which runs this function in a subshell and silently
-  # discards its update to taken_nums, letting later calls reuse a number.
-  local n=2
-  while [ -n "${taken_nums[$n]:-}" ]; do n=$((n + 1)); done
-  taken_nums[$n]=1
-  NEXT_TAB_NUM=$n
-}
+# Index the listing by repo name -- the "<n>:" prefix is display only (see the
+# numbering pass below), so it is stripped before matching. A hand-renamed tab
+# with no prefix is indexed under its whole label, so it still counts as
+# present and is left alone.
+declare -A tab_id_by_name
+while IFS=$'\t' read -r tid label; do
+  [ -n "$tid" ] || continue
+  tab_id_by_name[$(strip_num "$label")]="$tid"
+done < <(jq -r '.result.tabs[] | [.tab_id, (.label // "")] | @tsv' <<<"$tabs_json")
+
+created_tabs=0
+reused_tabs=0
+failed_tabs=0
+# Tabs this script owns, and so may renumber below -- a tab you named yourself
+# is left exactly as you named it.
+declare -A managed=([root]=1)
+
+# The overview tab is part of the layout too -- a freshly created workspace
+# already has it (renamed above), a restored one may not.
+if [ -z "${tab_id_by_name[root]:-}" ]; then
+  if out="$(herdr_call tab create --workspace "$ws" --cwd "$TASK_DIR" --label root --no-focus)"; then
+    tab_id_by_name[root]="$(jq -r '.result.tab.tab_id // empty' <<<"$out")"
+    note "tab 'root': created"
+    created_tabs=$((created_tabs + 1))
+  else
+    note "tab 'root': FAILED to create"
+    failed_tabs=$((failed_tabs + 1))
+  fi
+fi
 
 first_repo_tab=""
 for repo in "${ok_repos[@]}"; do
-  if grep -qxF "$repo" <<<"$existing_names"; then
-    tid="$(herdr tab list --workspace "$ws" 2>/dev/null |
-      jq -r --arg r "$repo" '.result.tabs[] | select((.label | sub("^[0-9]+:";"")) == $r) | .tab_id' | head -n1)"
+  managed[$repo]=1
+  tid="${tab_id_by_name[$repo]:-}"
+  if [ -n "$tid" ]; then
     note "tab '$repo': reused"
+    reused_tabs=$((reused_tabs + 1))
   else
-    next_tab_num
-    label="$NEXT_TAB_NUM:$repo"
-    tid="$(herdr tab create --workspace "$ws" --cwd "$TASK_DIR/$repo" --label "$label" --no-focus 2>/dev/null |
-      jq -r '.result.tab.tab_id')"
-    note "tab '$repo': created ($label)"
+    if out="$(herdr_call tab create --workspace "$ws" --cwd "$TASK_DIR/$repo" --label "$repo" --no-focus)"; then
+      tid="$(jq -r '.result.tab.tab_id // empty' <<<"$out")"
+      note "tab '$repo': created"
+      created_tabs=$((created_tabs + 1))
+    else
+      note "tab '$repo': FAILED to create"
+      failed_tabs=$((failed_tabs + 1))
+      continue
+    fi
   fi
   [ -z "$first_repo_tab" ] && first_repo_tab="$tid"
 done
 
+# --- number the labels from herdr's own tab numbers --------------------------
+# prefix+N selects by the per-workspace number herdr assigns itself, and herdr
+# never reuses a number: a tab recreated by a restore comes back as a *new* one.
+# So the "<n>:" in a label cannot be handed out by this script -- it would go on
+# claiming a number the keybinding had already moved on from. Mirror herdr's
+# number instead, on every run, so the label always names the key that selects
+# it. Only tabs this script owns are touched.
+
+tabs_json="$(herdr_call tab list --workspace "$ws")" ||
+  die "could not list the tabs of workspace $ws"
+while IFS=$'\t' read -r tid num label; do
+  [ -n "$tid" ] || continue
+  name="$(strip_num "$label")"
+  [ -n "${managed[$name]:-}" ] || continue
+  [ "$label" = "$num:$name" ] && continue
+  herdr_call tab rename "$tid" "$num:$name" >/dev/null ||
+    note "warn: could not label tab $tid as '$num:$name'"
+done < <(jq -r '.result.tabs[] | [.tab_id, (.number | tostring), (.label // "")] | @tsv' <<<"$tabs_json")
+
 # --- land the user in it -----------------------------------------------------
 
-herdr workspace focus "$ws" >/dev/null 2>&1 || true
-[ -n "$first_repo_tab" ] && herdr tab focus "$first_repo_tab" >/dev/null 2>&1 || true
+herdr_call workspace focus "$ws" >/dev/null || note "warn: could not focus workspace $ws"
+if [ -n "$first_repo_tab" ]; then
+  herdr_call tab focus "$first_repo_tab" >/dev/null || note "warn: could not focus tab $first_repo_tab"
+fi
 
-note "done -> workspace '$TASK' (${#ok_repos[@]} repo tabs)"
+note "done -> workspace '$TASK': ${#ok_repos[@]} repo tabs ($created_tabs created, $reused_tabs reused)"
+[ "$failed_tabs" -eq 0 ] || die "$failed_tabs tab(s) could not be created (see above)"

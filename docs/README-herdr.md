@@ -357,10 +357,11 @@ Run it **from inside the scope's herdr session**. It:
 
 1. `git worktree add -b <task>` each repo into `<scope-root>/.worktrees-herdr/<task>/<repo>`,
 2. creates a workspace labelled `<task>` in the ambient session,
-3. adds a `1:root` tab (at the task dir, for whole-task git status) plus one
-   numbered `N:<repo>` tab per repo, each a bare shell in its worktree --
-   numbering makes herdr's prefix+N tab-select binding intuitive,
-4. focuses the workspace and its first repo tab.
+3. adds a `root` tab (at the task dir, for whole-task git status) plus one
+   `<repo>` tab per repo, each a bare shell in its worktree,
+4. prefixes every label it owns with herdr's own tab number (`4:canopy`), so a
+   label names the key that herdr's prefix+N binding selects it with,
+5. focuses the workspace and its first repo tab.
 
 **Conventions** (the three questions this script settled):
 
@@ -398,7 +399,33 @@ by default.
 - **Re-runnable / idempotent** — existing worktrees, workspace and tabs are
   reused, so re-running `herdr-task <task> …` reattaches rather than duplicating.
   Removing a worktree dir and re-running re-adds it on the existing branch.
+- **Re-runnable as a repair, not just a reattach.** Worktrees, workspace and
+  tabs are reconciled *independently*, because a workspace routinely outlives
+  its tabs — so re-running after a crash rebuilds whatever is missing (a lost
+  workspace, individual closed tabs, the `root` tab) on the worktrees that are
+  already on disk. Tabs you created and named yourself are left alone.
 - Requires `$HERDR_SESSION` (i.e. a herdr pane) and `jq`.
+
+**Tab numbers come from herdr, and the script only mirrors them.** herdr
+assigns each tab a per-workspace number — the one `prefix+N` selects — and
+never reuses a freed one, so a tab recreated by a repair run comes back with a
+*new* number. `herdr-task` therefore relabels its own tabs from herdr's current
+numbers on every run rather than handing out numbers of its own, which would
+quietly go on advertising a key that no longer selects that tab. A workspace
+built in one go reads `1:root, 2:…, 3:…`; one that has been repaired reads
+whatever herdr has now (`4:root, 7:canopy`) — always true, not always tidy.
+
+**After a crash, check the session is really back before re-running.**
+`$HERDR_SESSION` is inherited by everything a pane spawned and outlives the
+session that set it, so a terminal restored by the OS still looks like a herdr
+pane while the server behind it is gone. `herdr-task` probes the socket up
+front and says so by name, before creating any worktrees:
+
+```
+herdr-task: herdr session 'forestrie' is not answering on its socket --
+  it has crashed or been stopped, or $HERDR_SESSION is stale in this shell.
+  Reattach and re-run from inside it:   herdr --session forestrie
+```
 
 Because worktrees sit under the scope root — which is not itself a git repo —
 they need no per-repo `.gitignore` entry.
