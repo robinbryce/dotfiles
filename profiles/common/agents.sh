@@ -111,6 +111,16 @@ else
   }
 fi
 
+# agentfiles profiles (robinbryce/agentfiles, plan 2610-01): `agentfiles
+# bootstrap` generates per-profile wrappers (claude-<profile>, pi-<profile>,
+# claude-local) and claude()/pi() variants that honour a direnv-exported
+# CLAUDE_CONFIG_DIR / PI_CODING_AGENT_DIR before falling back to DOTFILES_ROLE.
+# Sourced last so they override the definitions above when present.
+if [[ -f "$HOME/.config/agentfiles/wrappers.sh" ]]; then
+  # shellcheck source=/dev/null
+  . "$HOME/.config/agentfiles/wrappers.sh"
+fi
+
 agent_bin() {
   if [[ -x "$HOME/.local/bin/agent" ]]; then
     echo "$HOME/.local/bin/agent"
