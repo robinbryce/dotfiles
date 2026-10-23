@@ -159,6 +159,10 @@ link_herdr_config() {
   link_file "$DOTFILES_ROOT/bin/herdr-task.sh" "$HOME/.local/bin/herdr-task"
   # herdr-dispatch: start and drive named agents in a herdr-task workspace.
   link_file "$DOTFILES_ROOT/bin/herdr-dispatch.sh" "$HOME/.local/bin/herdr-dispatch"
+  # herdr-task-done: safe teardown of a herdr-task workspace (keeps unmerged
+  # work); herdr-task-force-clean: the same teardown with no safety net.
+  link_file "$DOTFILES_ROOT/bin/herdr-task-done.sh" "$HOME/.local/bin/herdr-task-done"
+  link_file "$DOTFILES_ROOT/bin/herdr-task-force-clean.sh" "$HOME/.local/bin/herdr-task-force-clean"
   # just-claude: claude cli wrapper that turns a herdr-task-generated
   # SKILLS_PATH into --plugin-dir flags (see bin/herdr-task.envrc.tmpl).
   link_file "$DOTFILES_ROOT/bin/just-claude.sh" "$HOME/.local/bin/just-claude"
