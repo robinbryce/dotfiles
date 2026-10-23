@@ -386,7 +386,8 @@ Run it **from inside the scope's herdr session**. It:
    `<repo>` tab per repo, each a bare shell in its worktree,
 4. prefixes every label it owns with herdr's own tab number (`4:canopy`), so a
    label names the key that herdr's prefix+N binding selects it with,
-5. focuses the workspace and its first repo tab.
+5. leaves your focus where it is. Pass `--and-focus` to be switched into the
+   workspace (its first repo tab) instead.
 
 **Conventions** (the three questions this script settled):
 
@@ -481,6 +482,31 @@ is the consumer: use it instead of `claude` inside a task dir and it reads
 `exec`-ing the real `claude`. Template:
 [`bin/herdr-task.envrc.tmpl`](../bin/herdr-task.envrc.tmpl), read from beside
 the script (symlink-resolved, so it's found however `herdr-task` was invoked).
+
+### `bin/herdr-task-done.sh` / `bin/herdr-task-force-clean.sh` — teardown
+
+Two ways to take a task workspace down, one safe and one not:
+
+```bash
+herdr-task-done <task> [--dry-run]           # keeps anything that still holds work
+herdr-task-force-clean <task> [--dry-run]    # discards everything, on the record
+```
+
+[`herdr-task-done`](../bin/herdr-task-done.sh) discovers the task's worktrees
+from the task dir (never re-specified), and removes each one only when it is
+clean and either level with the default branch or at the head of a MERGED
+pull request. Anything else is reported and left alone. Once every worktree
+has gone it deletes the `.envrc` **only if it is exactly what `herdr-task`
+generated** (a hand-edited one is kept and named), drops the `.direnv/`
+cache, removes the task dir, and closes the herdr workspace.
+
+[`herdr-task-force-clean`](../bin/herdr-task-force-clean.sh) is for after you
+have read that report and want it gone anyway: every worktree under the task
+dir is force-removed (dirty, locked or unmerged), its branch deleted, the task
+dir `rm -rf`'d, and the workspace closed. It prints what it discards (dirty
+path counts, commits not on the default branch) so the loss is recorded. It
+will only ever delete a directory directly under `.worktrees-herdr/`, and
+never through a symlink.
 
 ### `bin/herdr-dispatch.sh` — drive agents in a task workspace
 
@@ -604,10 +630,12 @@ worktrees on disk:
 | You want to… | Do | What persists |
 |--------------|----|----------------|
 | Leave a task, work elsewhere | switch/`prefix+shift+d` close the workspace | worktrees stay on disk; `herdr-task mmr-profile …` re-opens the workspace on them |
-| Finish a task for good | close the workspace, then in each repo:<br>`git -C <repo> worktree remove .worktrees-herdr/<task>/<repo>` | nothing (delete the branch too if merged) |
+| Finish a task for good | `herdr-task-done <task>` (keeps unmerged work and says why) | nothing, once every repo is clean and merged |
+| Throw a task away | `herdr-task-force-clean <task>` | nothing — dirty files and unmerged commits are discarded (reported first) |
 
 Detaching or stopping the **session** never touches a task's worktrees or
-branches — those only go when you `git worktree remove` them.
+branches — those only go through `herdr-task-done`, `herdr-task-force-clean`
+or a `git worktree remove` of your own.
 
 ---
 

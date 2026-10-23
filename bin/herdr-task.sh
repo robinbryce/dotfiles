@@ -3,8 +3,12 @@
 # each on its own git worktree of a shared task branch. The tmuxinator
 # replacement for multi-repo work (see docs/README-herdr.md).
 #
-#   herdr-task <task-name> <repo>...
+#   herdr-task [--and-focus] <task-name> <repo>...
 #   herdr-task mmr-profile canopy arbor univocity
+#
+# By default the new workspace is built in the background and focus stays in
+# the pane you ran this from. Pass --and-focus to be switched into the
+# workspace (its first repo tab) once it is ready.
 #
 # Each <repo> is also tried as a named collection: if $HERDR_REPOS_<REPO> (repo
 # upper-cased, dashes -> underscores) is set, its words are used in place of
@@ -104,6 +108,7 @@ herdr_call() {
 
 BASE=""
 ROOT="${HERDR_TASK_ROOT:-}"
+FOCUS=0
 
 usage() {
   # Header comment block == the help text: everything from line 2 to the first
@@ -122,6 +127,10 @@ while [ $# -gt 0 ]; do
   --base)
     BASE="${2:?--base needs a ref}"
     shift 2
+    ;;
+  --and-focus)
+    FOCUS=1
+    shift
     ;;
   -h | --help) usage 0 ;;
   --)
@@ -245,7 +254,11 @@ for repo in "${REPOS[@]}"; do
   fi
 
   if [ -e "$wt" ]; then
-    if git -C "$main" worktree list --porcelain | grep -qxF "worktree $wt"; then
+    # No `grep -q` here: with pipefail, an early exit on a long worktree list
+    # (flip-oracle has ~90) SIGPIPEs git and the registered worktree reads as
+    # unregistered. Compare physical paths, which is how git reports them.
+    wt_phys="$(cd "$wt" 2>/dev/null && pwd -P || echo "$wt")"
+    if git -C "$main" worktree list --porcelain | grep -xF "worktree $wt_phys" >/dev/null; then
       note "reuse '$repo': worktree already present"
       ok_repos+=("$repo")
     else
@@ -437,11 +450,17 @@ while IFS=$'\t' read -r tid num label; do
     note "warn: could not label tab $tid as '$num:$name'"
 done < <(jq -r '.result.tabs[] | [.tab_id, (.number | tostring), (.label // "")] | @tsv' <<<"$tabs_json")
 
-# --- land the user in it -----------------------------------------------------
+# --- land the user in it (only when asked) -----------------------------------
+# Everything above was created --no-focus, so without --and-focus the run is a
+# pure background build and the pane that invoked it keeps the focus.
 
-herdr_call workspace focus "$ws" >/dev/null || note "warn: could not focus workspace $ws"
-if [ -n "$first_repo_tab" ]; then
-  herdr_call tab focus "$first_repo_tab" >/dev/null || note "warn: could not focus tab $first_repo_tab"
+if [ "$FOCUS" -eq 1 ]; then
+  herdr_call workspace focus "$ws" >/dev/null || note "warn: could not focus workspace $ws"
+  if [ -n "$first_repo_tab" ]; then
+    herdr_call tab focus "$first_repo_tab" >/dev/null || note "warn: could not focus tab $first_repo_tab"
+  fi
+else
+  note "focus      : left where it was (pass --and-focus to switch to the workspace)"
 fi
 
 note "done -> workspace '$TASK': ${#ok_repos[@]} repo tabs ($created_tabs created, $reused_tabs reused)"
