@@ -354,8 +354,9 @@ it for multi-repo work, driving `herdr workspace create` / `tab create` and
 `git worktree`.
 
 ```bash
-herdr-task <task-name> <repo>...
+herdr-task [options] <task-name> <repo>...
 # e.g. herdr-task mmr-profile canopy arbor univocity
+#      herdr-task eng-2700-thing oracle -p eng-2654-mq-burst-fix -g "what done looks like"
 ```
 
 Each `<repo>` is also tried as a **named collection** first: if
@@ -380,14 +381,22 @@ wins.
 
 Run it **from inside the scope's herdr session**. It:
 
-1. `git worktree add -b <task>` each repo into `<scope-root>/.worktrees-herdr/<task>/<repo>`,
+1. `git worktree add --no-track -b <task>` each repo into
+   `<scope-root>/.worktrees-herdr/<task>/<repo>`, branching from
+   `origin/<default>` after a fetch (see **Fresh base** below),
 2. creates a workspace labelled `<task>` in the ambient session,
 3. adds a `root` tab (at the task dir, for whole-task git status) plus one
-   `<repo>` tab per repo, each a bare shell in its worktree,
+   tab for the **first repo on the command line**, a bare shell in its
+   worktree — the other repos get worktrees but no tab (see **Tabs** below),
 4. prefixes every label it owns with herdr's own tab number (`4:canopy`), so a
    label names the key that herdr's prefix+N binding selects it with,
-5. leaves your focus where it is. Pass `--and-focus` to be switched into the
-   workspace (its first repo tab) instead.
+5. adopts the task's [wif](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/wif)
+   stream (`wif adopt <task> -g … -p …`) when `wif` is on `PATH`, so the
+   container is tracked from birth with its goal and parent (see **wif** below),
+6. prints a next-steps footer — the tab key or `cd` path, the profile
+   launcher (`claude-justgames` …), `wif show` — and leaves your focus where
+   it is. Pass `--and-focus` to be
+   switched into the workspace (its first repo tab) instead.
 
 **Conventions** (the three questions this script settled):
 
@@ -398,6 +407,9 @@ Run it **from inside the scope's herdr session**. It:
 | Branch naming | branch **==** task name |
 | Task-name format | lowercase kebab (`^[a-z0-9]+(-[a-z0-9]+)*$`), enforced |
 | Agent auto-start | **no** — bare shell (see below) |
+| Tabs | `root` + the **first repo** only; `--all-tabs` for one per repo; `herdr-dispatch` creates a missing tab on demand |
+| Base of a new branch | `origin/<default>` after a fetch, `--no-track`; `--base <ref>` overrides (`--base HEAD` = the old local-HEAD behaviour) |
+| wif stream | created by `herdr-task` (`-g`/`-p`), not by the first prompt; `--no-wif` to skip |
 
 **Scope root is derived, never configured twice.** The root is the herdr
 session directory, which is the agentfiles scope dir (forestrie → its repo tree).
@@ -418,10 +430,42 @@ picks it up immediately. The one thing auto-launch would buy — a fully populat
 attention sidebar you can walk away from — isn't worth spending an agent per repo
 by default.
 
+**Tabs: root + first repo.** The per-repo tabs beyond the first were never
+used, so they are not created: every repo named still gets a worktree (and
+its skills on `SKILLS_PATH`), but only `root` and the first repo on the
+command line get a tab. Put the repo you will work in first — collection
+order counts (`HERDR_REPOS_ORACLE="flip-oracle …"` opens `flip-oracle`).
+`--all-tabs` restores one tab per repo. A re-run reuses and renumbers any
+later-repo tab that already exists; it never closes one. When
+[`herdr-dispatch`](../bin/herdr-dispatch.sh) is asked to drive a repo that
+has no tab, it creates the tab at that repo's worktree first (numbered from
+herdr's tab list like the others), so fan-out still works per repo.
+
+**Fresh base.** A new task branch starts from `origin/<default branch>`
+(`origin/HEAD`, else `origin/main`, else `origin/master`) after a quiet
+`git fetch origin`, not from the main checkout's HEAD, which is often days
+behind; the script says how far behind it was. Branches are created
+`--no-track`, so a task branch never ends up tracking `origin/main`. A repo
+with no origin, or a failed fetch, falls back to the local HEAD and says so.
+`--base <ref>` forces a base for every repo; `--base HEAD` is the old
+behaviour.
+
+**wif: the stream is born with the container.** When `wif` is on `PATH`,
+`herdr-task` runs `wif adopt <task>` from the task dir after the tabs exist,
+passing `-g <goal>` and `-p <parent>` through. `wif adopt` also clears the
+`[tangent as=<task>]` note on the stream the idea came from and seeds the
+first session's kickoff, so the dashboard's one-line promotion
+(`herdr-task <task> <repos> && wif adopt <task> -g '…'`) and the direct
+`herdr-task <task> <repos> -g '…'` form both leave nothing to clean up.
+Adopt failures are reported, never fatal; `--no-wif` skips it.
+
 **Options / behaviour:**
 
 - `--root <dir>` / `$HERDR_TASK_ROOT` — scope root override.
-- `--base <ref>` — base new branches on `<ref>` (default: each repo's HEAD).
+- `--base <ref>` — base new branches on `<ref>` (default: `origin/<default>`,
+  see **Fresh base**).
+- `-g, --goal <text>` / `-p, --parent <id>` — passed to `wif adopt`.
+- `--no-wif` — do not touch the wif Ledger; `--all-tabs` — one tab per repo.
 - **Re-runnable / idempotent** — existing worktrees, workspace and tabs are
   reused, so re-running `herdr-task <task> …` reattaches rather than duplicating.
   Removing a worktree dir and re-running re-adds it on the existing branch.
@@ -456,7 +500,7 @@ herdr-task: herdr session 'forestrie' is not answering on its socket --
 Because worktrees sit under the scope root — which is not itself a git repo —
 they need no per-repo `.gitignore` entry.
 
-**Skills auto-load: `SKILLS_PATH` + `just-claude`.** Claude Code has no
+**Skills auto-load: `SKILLS_PATH` + the profile launchers.** Claude Code has no
 setting for extra skill directories — only `.claude/skills` (not this repo
 set's `just-agents/skills` convention) and the CLI's `--plugin-dir` flag. So
 `herdr-task` also (re)writes `<task-dir>/.envrc`, setting `SKILLS_PATH` to a
@@ -476,10 +520,22 @@ with `source_up_if_exists` so scope-level `.envrc` (e.g. `HERDR_REPOS_*`)
 still cascades down. `direnv allow` runs automatically if `direnv` is on
 `PATH`.
 
-[`just-claude`](../bin/just-claude.sh) (linked to `~/.local/bin/just-claude`)
-is the consumer: use it instead of `claude` inside a task dir and it reads
-`$SKILLS_PATH`, turning each entry into a `--plugin-dir <path>` flag before
-`exec`-ing the real `claude`. Template:
+The consumers are the **profile launchers** — `claude-justgames`,
+`claude-personal`, `claude-forestrie`, `claude-home`, and the bare `claude`
+router — generated into `~/.config/agentfiles/wrappers.sh` by
+`agentfiles bootstrap` / `agentfiles wrappers` and sourced by
+[`profiles/common/agents.sh`](../profiles/common/agents.sh). Each turns
+`$SKILLS_PATH` into `--plugin-dir <path>` flags **and** sets
+`CLAUDE_CONFIG_DIR` to the profile whose `settings.json` carries the wif
+hooks and statusline; that is what binds the session to its stream. A bare
+`command claude` runs under `~/.claude` and binds to nothing, which is why
+these are the only launchers to use. The `claude` router picks the profile
+from direnv's `CLAUDE_CONFIG_DIR`, else the directory's scope root
+(`~/Dev/justgames` → justgames, `~/Dev/personal/forestrie` → forestrie,
+`~/Dev/personal/home` → home, else personal / `DOTFILES_ROLE`). `herdr-task`'s
+footer names the right one. [`just-claude`](../bin/just-claude.sh) remains as
+a shim that does the same selection and says which launcher to use next time.
+Template:
 [`bin/herdr-task.envrc.tmpl`](../bin/herdr-task.envrc.tmpl), read from beside
 the script (symlink-resolved, so it's found however `herdr-task` was invoked).
 

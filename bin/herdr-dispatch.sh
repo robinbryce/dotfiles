@@ -11,7 +11,9 @@
 #
 # Complements herdr-task, which builds the workspace, worktrees and tabs but
 # deliberately starts no agents (see docs/README-herdr.md). This starts one
-# named agent per repo tab and submits a prompt to it.
+# named agent per repo tab and submits a prompt to it. herdr-task only opens a
+# tab for the first repo, so a repo without a tab gets one created here, on
+# demand, as long as its worktree exists under the task dir.
 #
 # Agents are named "<task>-<repo>" because herdr agent names are session-global
 # while tab labels are only workspace-unique; two concurrent tasks would
@@ -79,19 +81,68 @@ command -v jq >/dev/null 2>&1 || die "jq not on PATH"
 # --- workspace / tab resolution ---------------------------------------------
 
 ws="$(herdr workspace list 2>/dev/null |
-  jq -r --arg l "$TASK" '.result.workspaces[] | select(.label==$l) | .workspace_id' | head -n1)"
+  jq -r --arg l "$TASK" '[.result.workspaces[] | select(.label==$l) | .workspace_id] | first // empty')"
 [ -n "$ws" ] || die "no workspace labelled '$TASK' — run: herdr-task $TASK <repo>..."
 
-pane_for_repo() {
+# Scope root, resolved the way herdr-task does (--root / $HERDR_TASK_ROOT, else
+# derived from cwd), so a missing tab can be created at the repo's worktree.
+ROOT="${HERDR_TASK_ROOT:-}"
+if [ -z "$ROOT" ]; then
+  phys="$(pwd -P)"
+  case "$phys" in
+  */.worktrees-herdr/*) ROOT="${phys%%/.worktrees-herdr/*}" ;;
+  *)
+    if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+      ROOT="$(dirname "$top")"
+    else
+      ROOT="$phys"
+    fi
+    ;;
+  esac
+fi
+TASK_DIR="$ROOT/.worktrees-herdr/$TASK"
+
+tab_for_repo() {
   # Tab labels are "N:<repo>", where N mirrors herdr's own tab number (see
   # herdr-task) and can change when a tab is recreated; match on the repo part
-  # so the number never has to be known here.
-  local repo="$1" tid
-  tid="$(herdr tab list --workspace "$ws" 2>/dev/null |
-    jq -r --arg r "$repo" '.result.tabs[] | select((.label | sub("^[0-9]+:";"")) == $r) | .tab_id' | head -n1)"
-  [ -n "$tid" ] || return 1
+  # so the number never has to be known here. (No `head -n1` downstream of jq:
+  # under pipefail an early exit SIGPIPEs the producer. jq picks the first.)
+  herdr tab list --workspace "$ws" 2>/dev/null |
+    jq -r --arg r "$1" '[.result.tabs[] | select((.label | sub("^[0-9]+:";"")) == $r) | .tab_id] | first // empty'
+}
+
+pane_of_tab() {
   herdr pane list 2>/dev/null |
-    jq -r --arg t "$tid" '.result.panes[] | select(.tab_id==$t) | .pane_id' | head -n1
+    jq -r --arg t "$1" '[.result.panes[] | select(.tab_id==$t) | .pane_id] | first // empty'
+}
+
+pane_for_repo() {
+  local tid
+  tid="$(tab_for_repo "$1")"
+  [ -n "$tid" ] || return 1
+  pane_of_tab "$tid"
+}
+
+ensure_tab() { # <repo> -> echoes pane id; creates the tab at the repo's worktree when missing
+  local repo="$1" tid pane num wt
+  tid="$(tab_for_repo "$repo")"
+  if [ -z "$tid" ]; then
+    wt="$TASK_DIR/$repo"
+    [ -e "$wt/.git" ] ||
+      die "no tab '$repo' in workspace '$TASK' and no worktree at $wt — run: herdr-task $TASK $repo"
+    tid="$(herdr tab create --workspace "$ws" --cwd "$wt" --label "$repo" --no-focus 2>/dev/null |
+      jq -r '.result.tab.tab_id // empty')"
+    [ -n "$tid" ] || die "could not create a tab for '$repo' in workspace '$TASK'"
+    # Mirror herdr's own tab number into the label, as herdr-task does, so the
+    # label names the prefix+N key that selects it.
+    num="$(herdr tab list --workspace "$ws" 2>/dev/null |
+      jq -r --arg t "$tid" '[.result.tabs[] | select(.tab_id==$t) | .number] | first // empty')"
+    [ -z "$num" ] || herdr tab rename "$tid" "$num:$repo" >/dev/null 2>&1 || true
+    note "tab '$repo': created at $wt${num:+ (prefix+$num)}"
+  fi
+  pane="$(pane_of_tab "$tid")"
+  [ -n "$pane" ] || die "tab '$repo' has no pane"
+  echo "$pane"
 }
 
 agent_field() { # <name> <jq-field>
@@ -124,9 +175,7 @@ ensure_agent() { # <repo> -> echoes agent name
     echo "$name"; return 0
   fi
 
-  pane="$(pane_for_repo "$repo")" ||
-    die "no tab labelled '$repo' in workspace '$TASK' — run: herdr-task $TASK $repo"
-  [ -n "$pane" ] || die "tab '$repo' has no pane"
+  pane="$(ensure_tab "$repo")" || exit 1
 
   if [ -n "$PERM" ]; then
     herdr agent start "$name" --kind "$KIND" --pane "$pane" -- \
@@ -175,8 +224,10 @@ if [ -n "$FANOUT" ]; then
   found=0
   for f in "$FANOUT"/*.md "$FANOUT"/*.txt; do
     repo="$(basename "${f%.*}")"
-    pane_for_repo "$repo" >/dev/null 2>&1 || { note "skip '$repo': no such tab"; continue; }
-    name="$(ensure_agent "$repo")"
+    if [ -z "$(tab_for_repo "$repo")" ] && [ ! -e "$TASK_DIR/$repo/.git" ]; then
+      note "skip '$repo': no tab and no worktree under $TASK_DIR"; continue
+    fi
+    name="$(ensure_agent "$repo")" || exit 1     # die() inside $(...) only leaves the subshell
     submit "$name" "$(cat "$f")"
     found=$((found + 1))
   done
@@ -194,6 +245,6 @@ if [ -n "$PROMPT_FILE" ]; then
 fi
 [ -n "$PROMPT" ] || die "need --prompt or --prompt-file"
 
-name="$(ensure_agent "$REPO")"
+name="$(ensure_agent "$REPO")" || exit 1         # die() inside $(...) only leaves the subshell
 submit "$name" "$PROMPT"
 note "watch with: herdr-dispatch $TASK --status"

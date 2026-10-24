@@ -42,60 +42,74 @@ cursor() {
   esac
 }
 
-claude_with_config() {
-  local config_dir="$1"
-  shift
-  if ! command -v claude >/dev/null 2>&1; then
-    echo "claude not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
-    return 127
-  fi
-  CLAUDE_CONFIG_DIR="$config_dir" command claude "$@"
-}
+# Claude / pi launchers come from `agentfiles bootstrap` (plan-2610-01 D1/D7):
+# claude-<profile> / pi-<profile> for every bootstrapped profile, a `claude`
+# router that picks the profile from direnv's CLAUDE_CONFIG_DIR or the
+# directory's scope root, and SKILLS_PATH -> --plugin-dir so a herdr-task
+# container's repo skills load. Only a profile launcher binds the session to
+# its wif stream (the hooks live in the profile's settings.json), which is why
+# these are the only claude launchers to use. Regenerate with
+# `agentfiles wrappers`. The block below is the pre-agentfiles fallback.
+AGENTFILES_WRAPPERS="${AGENTFILES_WRAPPERS:-$HOME/.config/agentfiles/wrappers.sh}"
+if [ -r "$AGENTFILES_WRAPPERS" ]; then
+  # shellcheck source=/dev/null
+  . "$AGENTFILES_WRAPPERS"
+else
+  claude_with_config() {
+    local config_dir="$1"
+    shift
+    if ! command -v claude >/dev/null 2>&1; then
+      echo "claude not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
+      return 127
+    fi
+    CLAUDE_CONFIG_DIR="$config_dir" command claude "$@"
+  }
 
-claude-personal() {
-  claude_with_config "$HOME/.claude-personal" "$@"
-}
+  claude-personal() {
+    claude_with_config "$HOME/.claude-personal" "$@"
+  }
 
-claude-justgames() {
-  claude_with_config "$HOME/.claude-justgames" "$@"
-}
+  claude-justgames() {
+    claude_with_config "$HOME/.claude-justgames" "$@"
+  }
 
-claude() {
-  case "${DOTFILES_ROLE:-personal-dev}" in
-  work-dev) claude-justgames "$@" ;;
-  *) claude-personal "$@" ;;
-  esac
-}
+  claude() {
+    case "${DOTFILES_ROLE:-personal-dev}" in
+    work-dev) claude-justgames "$@" ;;
+    *) claude-personal "$@" ;;
+    esac
+  }
 
-# pi (pi.dev) mirrors the claude() pattern: PI_CODING_AGENT_DIR selects the
-# profile (default would be ~/.pi/agent; the wrappers always pin a profile
-# dir, so bare `command pi` is the only way to hit the default). Each profile
-# dir gets an AGENTS.md symlink to the agentfiles router via
-# agents-bootstrap.sh.
-pi_with_config() {
-  local config_dir="$1"
-  shift
-  if ! command -v pi >/dev/null 2>&1; then
-    echo "pi not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
-    return 127
-  fi
-  PI_CODING_AGENT_DIR="$config_dir" command pi "$@"
-}
+  # pi (pi.dev) mirrors the claude() pattern: PI_CODING_AGENT_DIR selects the
+  # profile (default would be ~/.pi/agent; the wrappers always pin a profile
+  # dir, so bare `command pi` is the only way to hit the default). Each profile
+  # dir gets an AGENTS.md symlink to the agentfiles router via
+  # agents-bootstrap.sh.
+  pi_with_config() {
+    local config_dir="$1"
+    shift
+    if ! command -v pi >/dev/null 2>&1; then
+      echo "pi not found — run ~/dotfiles/bin/agents-bootstrap.sh" >&2
+      return 127
+    fi
+    PI_CODING_AGENT_DIR="$config_dir" command pi "$@"
+  }
 
-pi-personal() {
-  pi_with_config "$HOME/.pi-personal" "$@"
-}
+  pi-personal() {
+    pi_with_config "$HOME/.pi-personal" "$@"
+  }
 
-pi-justgames() {
-  pi_with_config "$HOME/.pi-justgames" "$@"
-}
+  pi-justgames() {
+    pi_with_config "$HOME/.pi-justgames" "$@"
+  }
 
-pi() {
-  case "${DOTFILES_ROLE:-personal-dev}" in
-  work-dev) pi-justgames "$@" ;;
-  *) pi-personal "$@" ;;
-  esac
-}
+  pi() {
+    case "${DOTFILES_ROLE:-personal-dev}" in
+    work-dev) pi-justgames "$@" ;;
+    *) pi-personal "$@" ;;
+    esac
+  }
+fi
 
 agent_bin() {
   if [[ -x "$HOME/.local/bin/agent" ]]; then

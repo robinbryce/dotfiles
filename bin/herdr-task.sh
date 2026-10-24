@@ -3,12 +3,19 @@
 # each on its own git worktree of a shared task branch. The tmuxinator
 # replacement for multi-repo work (see docs/README-herdr.md).
 #
-#   herdr-task [--and-focus] <task-name> <repo>...
+#   herdr-task [options] <task-name> <repo>...
 #   herdr-task mmr-profile canopy arbor univocity
+#   herdr-task eng-2700-thing oracle -p eng-2654-mq-burst-fix -g "what done looks like"
 #
-# By default the new workspace is built in the background and focus stays in
-# the pane you ran this from. Pass --and-focus to be switched into the
-# workspace (its first repo tab) once it is ready.
+#   --and-focus        switch into the workspace (its first repo tab) when ready;
+#                      by default it is built in the background and focus stays put
+#   -g, --goal <text>  the wif stream goal (what done looks like for the whole task)
+#   -p, --parent <id>  the wif parent: the stream it was discovered from, or a label
+#   --no-wif           do not create / update the wif stream
+#   --all-tabs         one tab per repo, not just root + the first repo
+#   --base <ref>       base new branches on <ref> (default: origin/<default branch>
+#                      after a fetch; falls back to each repo's local HEAD)
+#   --root <dir>       scope root override (also $HERDR_TASK_ROOT)
 #
 # Each <repo> is also tried as a named collection: if $HERDR_REPOS_<REPO> (repo
 # upper-cased, dashes -> underscores) is set, its words are used in place of
@@ -19,10 +26,15 @@
 # Produces, in the ambient herdr session:
 #   workspace "<task>"
 #     tab "N:root"   -> <scope-root>/.worktrees-herdr/<task>          (overview)
-#     tab "N:<repo>" -> <scope-root>/.worktrees-herdr/<task>/<repo>   (per repo)
-# with each repo checked out on branch "<task>" in its own worktree. Each label
-# is prefixed with herdr's own tab number, so it names the key that herdr's
-# prefix+N binding uses to select it.
+#     tab "N:<repo>" -> <scope-root>/.worktrees-herdr/<task>/<repo>   (FIRST repo only)
+# with EVERY repo checked out on branch "<task>" in its own worktree, but a tab
+# only for the first repo on the command line (--all-tabs for the rest;
+# herdr-dispatch creates a missing tab on demand). Each label is prefixed with
+# herdr's own tab number, so it names the key that herdr's prefix+N binding
+# uses to select it. When `wif` is on PATH the task's wif stream is adopted too
+# (goal/parent from -g/-p), and a next-steps footer says where to go and
+# which launcher to use (claude-<profile>: only a profile launcher carries
+# the wif hooks, so a bare `claude`/just-claude under ~/.claude binds nothing).
 #
 # Design decisions (see docs/README-herdr.md "Hooks and scripts"):
 #   * Worktrees live at <scope-root>/.worktrees-herdr/<task>/<repo>. The scope
@@ -36,6 +48,17 @@
 #     foreground process either way, so auto-launching would only save the
 #     typing -- at the cost of starting an agent in repos you only meant to
 #     reference. Launch one when you want it (cmux button, or just run it).
+#   * Only root + the first repo get tabs. The other per-repo tabs were never
+#     used; worktrees and SKILLS_PATH still cover every repo, and a tab for a
+#     later repo appears when herdr-dispatch needs one (or with --all-tabs).
+#     Order the repos so the one you will work in comes first.
+#   * New branches start from origin/<default> after a fetch, not from the
+#     main checkout's possibly stale HEAD (--base HEAD restores the old way).
+#     Created with --no-track so the task branch never tracks origin/main.
+#   * The wif stream is created here, not on the first prompt, so it carries
+#     the goal and parent from the start and the container never goes
+#     untracked. Failure to adopt is reported, never fatal: the container is
+#     complete without it.
 #   * Worktrees, workspace and tabs are reconciled independently, so a re-run
 #     restores whatever is missing. A workspace outlives its tabs (a stopped or
 #     crashed session restores workspaces; tabs can be closed by hand), so
@@ -107,8 +130,13 @@ herdr_call() {
 }
 
 BASE=""
+BASE_GIVEN=0
 ROOT="${HERDR_TASK_ROOT:-}"
 FOCUS=0
+GOAL=""
+PARENT=""
+NO_WIF=0
+ALL_TABS=0
 
 usage() {
   # Header comment block == the help text: everything from line 2 to the first
@@ -126,10 +154,27 @@ while [ $# -gt 0 ]; do
     ;;
   --base)
     BASE="${2:?--base needs a ref}"
+    BASE_GIVEN=1
     shift 2
     ;;
   --and-focus)
     FOCUS=1
+    shift
+    ;;
+  -g | --goal)
+    GOAL="${2:?--goal needs text}"
+    shift 2
+    ;;
+  -p | --parent)
+    PARENT="${2:?--parent needs an id}"
+    shift 2
+    ;;
+  --no-wif)
+    NO_WIF=1
+    shift
+    ;;
+  --all-tabs)
+    ALL_TABS=1
     shift
     ;;
   -h | --help) usage 0 ;;
@@ -240,6 +285,42 @@ note "scope root : $ROOT"
 note "task dir   : $TASK_DIR"
 note "branch     : $TASK"
 
+# --- base ref for NEW branches ----------------------------------------------
+# A task branch should start from where the team is, not from wherever the main
+# checkout happens to sit (it is often days behind). Without --base: fetch, then
+# use origin/<default branch>. No origin, or no origin/HEAD: fall back to the
+# local HEAD and say so. Branches are created --no-track either way, so the
+# task branch never ends up tracking origin/main.
+base_for() { # <main checkout> -> echoes the ref to branch from ("" = local HEAD)
+  local main="$1" def behind
+  if [ "$BASE_GIVEN" -eq 1 ]; then
+    printf '%s' "$BASE"
+    return 0
+  fi
+  git -C "$main" remote get-url origin >/dev/null 2>&1 || {
+    note "base '$(basename "$main")': no origin -- branching from local HEAD"
+    return 0
+  }
+  git -C "$main" fetch --quiet origin 2>/dev/null ||
+    note "base '$(basename "$main")': fetch failed -- using what origin/* already has"
+  def="$(git -C "$main" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  if [ -z "$def" ]; then
+    for cand in origin/main origin/master; do
+      if git -C "$main" rev-parse --verify -q "$cand" >/dev/null 2>&1; then
+        def="$cand"
+        break
+      fi
+    done
+  fi
+  if [ -z "$def" ]; then
+    note "base '$(basename "$main")': no origin/HEAD, origin/main or origin/master -- branching from local HEAD"
+    return 0
+  fi
+  behind="$(git -C "$main" rev-list --count "HEAD..$def" 2>/dev/null || echo 0)"
+  [ "$behind" = "0" ] || note "base '$(basename "$main")': local HEAD is $behind behind $def -- branching from $def"
+  printf '%s' "$def"
+}
+
 # --- create / reuse the worktrees -------------------------------------------
 
 mkdir -p "$TASK_DIR"
@@ -270,18 +351,19 @@ for repo in "${REPOS[@]}"; do
   # Branch may already exist (a re-run, or created elsewhere): attach to it
   # rather than trying to create it again.
   if git -C "$main" show-ref --verify --quiet "refs/heads/$TASK"; then
-    if git -C "$main" worktree add "$wt" "$TASK" 2>/dev/null; then
+    if git -C "$main" worktree add "$wt" "$TASK" >/dev/null 2>&1; then
       note "add '$repo': existing branch '$TASK'"
       ok_repos+=("$repo")
     else
       note "skip '$repo': branch '$TASK' is likely checked out in another worktree"
     fi
   else
-    if git -C "$main" worktree add -b "$TASK" "$wt" ${BASE:+"$BASE"} 2>/dev/null; then
-      note "add '$repo': new branch '$TASK'${BASE:+ from $BASE}"
+    base="$(base_for "$main")"
+    if git -C "$main" worktree add --no-track -b "$TASK" "$wt" ${base:+"$base"} >/dev/null 2>&1; then
+      note "add '$repo': new branch '$TASK'${base:+ from $base}"
       ok_repos+=("$repo")
     else
-      note "skip '$repo': could not create worktree (see: git -C $main worktree add -b $TASK $wt)"
+      note "skip '$repo': could not create worktree (see: git -C $main worktree add --no-track -b $TASK $wt ${base:-})"
     fi
   fi
 done
@@ -410,9 +492,20 @@ if [ -z "${tab_id_by_name[root]:-}" ]; then
   fi
 fi
 
+# Every repo this script owns a label for (so a tab that exists is renumbered),
+# but a tab is only CREATED for the first repo on the command line -- the others
+# were never used. --all-tabs restores one per repo; herdr-dispatch creates a
+# missing tab on demand when it needs one.
+for repo in "${ok_repos[@]}"; do managed[$repo]=1; done
+if [ "$ALL_TABS" -eq 1 ]; then
+  tab_repos=("${ok_repos[@]}")
+else
+  tab_repos=("${ok_repos[0]}")
+fi
+first_repo="${ok_repos[0]}"
+
 first_repo_tab=""
-for repo in "${ok_repos[@]}"; do
-  managed[$repo]=1
+for repo in "${tab_repos[@]}"; do
   tid="${tab_id_by_name[$repo]:-}"
   if [ -n "$tid" ]; then
     note "tab '$repo': reused"
@@ -441,14 +534,47 @@ done
 
 tabs_json="$(herdr_call tab list --workspace "$ws")" ||
   die "could not list the tabs of workspace $ws"
+first_num=""
 while IFS=$'\t' read -r tid num label; do
   [ -n "$tid" ] || continue
   name="$(strip_num "$label")"
+  [ "$name" = "$first_repo" ] && first_num="$num"
   [ -n "${managed[$name]:-}" ] || continue
   [ "$label" = "$num:$name" ] && continue
   herdr_call tab rename "$tid" "$num:$name" >/dev/null ||
     note "warn: could not label tab $tid as '$num:$name'"
 done < <(jq -r '.result.tabs[] | [.tab_id, (.number | tostring), (.label // "")] | @tsv' <<<"$tabs_json")
+
+# --- wif: the stream is born with the container -----------------------------
+# `wif adopt` creates (or updates) the stream for this container: goal and
+# parent from -g/-p, and -- when a tangent note named this task -- clears that
+# note on the stream it came from and seeds the first session's kickoff. Run
+# from the task dir so wif resolves account/scope from the container. Never
+# fatal: the container is complete without the stream (the first prompt's hook
+# would create a bare one), so a failure is reported and we carry on.
+
+STREAM_FILE=""
+if [ "$NO_WIF" -eq 1 ]; then
+  note "wif        : skipped (--no-wif)"
+elif ! command -v wif >/dev/null 2>&1; then
+  note "wif        : not on PATH -- no stream created${GOAL:+ (-g ignored)}${PARENT:+ (-p ignored)}"
+else
+  adopt_args=("$TASK")
+  [ -n "$GOAL" ] && adopt_args+=(-g "$GOAL")
+  [ -n "$PARENT" ] && adopt_args+=(-p "$PARENT")
+  if wif_out="$(cd "$TASK_DIR" && wif adopt "${adopt_args[@]}" 2>&1)"; then
+    while IFS= read -r ln; do
+      [ -n "$ln" ] || continue
+      case "$ln" in
+      /*) STREAM_FILE="$ln" ;;
+      *) note "wif        : $ln" ;;
+      esac
+    done <<<"$wif_out"
+    [ -n "$STREAM_FILE" ] && note "wif        : stream $STREAM_FILE"
+  else
+    note "wif        : adopt failed (non-fatal) -- $(tr '\n' ' ' <<<"$wif_out")"
+  fi
+fi
 
 # --- land the user in it (only when asked) -----------------------------------
 # Everything above was created --no-focus, so without --and-focus the run is a
@@ -463,5 +589,30 @@ else
   note "focus      : left where it was (pass --and-focus to switch to the workspace)"
 fi
 
-note "done -> workspace '$TASK': ${#ok_repos[@]} repo tabs ($created_tabs created, $reused_tabs reused)"
+note "done -> workspace '$TASK': ${#ok_repos[@]} repos, ${#tab_repos[@]} repo tab(s) ($created_tabs created, $reused_tabs reused)"
 [ "$failed_tabs" -eq 0 ] || die "$failed_tabs tab(s) could not be created (see above)"
+
+# --- next steps --------------------------------------------------------------
+# The launcher to name: the profile whose settings carry the wif hooks. wif
+# knows the scope of a directory (scope names == profile names); without wif,
+# fall back to the scope roots the agentfiles wrappers use.
+launcher_for_task_dir() {
+  local p=""
+  if command -v wif >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    p="$(cd "$TASK_DIR" && wif where --json 2>/dev/null | jq -r '.scope // empty' 2>/dev/null || true)"
+  fi
+  if [ -z "$p" ]; then
+    case "$TASK_DIR" in
+    "$HOME/Dev/justgames" | "$HOME/Dev/justgames/"*) p=justgames ;;
+    "$HOME/Dev/personal/forestrie" | "$HOME/Dev/personal/forestrie/"*) p=forestrie ;;
+    "$HOME/Dev/personal/home" | "$HOME/Dev/personal/home/"*) p=home ;;
+    *) p=personal ;;
+    esac
+  fi
+  [ -d "$HOME/.claude-$p" ] || p=personal
+  if [ -d "$HOME/.claude-$p" ]; then echo "claude-$p"; else echo "claude"; fi
+}
+launcher="$(launcher_for_task_dir)"
+note "next       : ${first_num:+prefix+$first_num  (tab $first_num:$first_repo)   or: }cd $TASK_DIR/$first_repo"
+note "             $launcher                    # profile launcher: wif hooks + SKILLS_PATH -> --plugin-dir"
+[ -z "$STREAM_FILE" ] || note "             wif show                            # stream: $STREAM_FILE"
