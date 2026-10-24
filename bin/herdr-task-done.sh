@@ -5,10 +5,19 @@
 #
 #   herdr-task-done <task-name>
 #   herdr-task-done <task-name> --dry-run
+#   herdr-task-done <task-name> --approve "<evidence>"   # then run it plain
 #
 # Refuses to remove anything that still holds work, and says why. Re-runnable:
 # repos already torn down are simply absent. To discard everything regardless,
 # use herdr-task-force-clean instead.
+#
+# Closing out FROM INSIDE the session (the natural place to be sure everything
+# is accounted for) works: the run does everything it safely can now, and hands
+# its own worktree, the task dir, the wif stream and the workspace to a
+# detached reaper that waits for the session's agent to exit. Evidence the
+# session had but git cannot see (e.g. "these commits are the head of open PR
+# #35 under another branch name") is recorded with --approve, so the later,
+# outside run can act on it.
 #
 # Design decisions (mirroring herdr-task):
 #   * The repo list is DISCOVERED, never re-specified. herdr-task expands
@@ -36,6 +45,16 @@
 #     * either it is level with the default branch, or its head is exactly the
 #       headRefOid of a MERGED pull request.
 #   Anything else is reported and left alone.
+#
+# A worktree is ALSO removable when its HEAD is reachable from any pushed
+# remote branch (the content is on origin, whatever the branch is called), or
+# when an approval marker (.closeout.json, written by --approve) names its
+# exact HEAD. Neither overrides a dirty tree, an OPEN PR, or a live agent.
+#
+# A worktree that is the cwd of a live herdr agent is never removed under it
+# (that breaks the session), and the workspace is not closed while a live agent
+# remains in the container. Run from inside the container, those two steps are
+# deferred to a detached reaper instead of refused.
 #
 # The task dir itself goes once every worktree has gone: the .envrc is deleted
 # only when it is exactly what herdr-task generated (a hand-edited one is kept
@@ -68,6 +87,12 @@ Options:
   --keep-workspace  leave the herdr workspace open
   --workspace-only  skip worktrees and the task dir; only close the workspace
                     (used by herdr-task-force-clean after it has done the rest)
+  --approve <text>  record an approval marker for every worktree kept only for
+                    unmerged commits, with <text> as the evidence; change nothing
+  --no-wif          do not close the wif stream
+  --reap            (internal) wait until no live agent remains in the
+                    container, then proceed; spawned detached by an inside run
+  --wait <seconds>  how long --reap waits for agents (default 7200)
   -h, --help        this
 EOF
   exit "${1:-0}"
@@ -79,6 +104,14 @@ FORCE=0
 KEEP_BRANCHES=0
 KEEP_WORKSPACE=0
 WORKSPACE_ONLY=0
+APPROVE=""
+NO_WIF=0
+REAP=0
+WAIT="${HERDR_TASK_DONE_WAIT:-7200}"
+SELF="$0"
+if command -v readlink >/dev/null 2>&1; then
+  SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+fi
 
 args=()
 while [ $# -gt 0 ]; do
@@ -92,6 +125,16 @@ while [ $# -gt 0 ]; do
   --keep-branches) KEEP_BRANCHES=1 && shift ;;
   --keep-workspace) KEEP_WORKSPACE=1 && shift ;;
   --workspace-only) WORKSPACE_ONLY=1 && shift ;;
+  --approve)
+    APPROVE="${2:?--approve needs the evidence text}"
+    shift 2
+    ;;
+  --no-wif) NO_WIF=1 && shift ;;
+  --reap) REAP=1 && shift ;;
+  --wait)
+    WAIT="${2:?--wait needs seconds}"
+    shift 2
+    ;;
   -h | --help) usage 0 ;;
   -*) die "unknown option: $1 (see --help)" ;;
   *)
@@ -131,9 +174,101 @@ ROOT="${ROOT/#\~/$HOME}"
 ROOT="$(cd "$ROOT" && pwd -P)"
 
 TASK_DIR="$ROOT/.worktrees-herdr/$TASK"
+MARKER="$TASK_DIR/.closeout.json"
 note "scope root : $ROOT"
 note "task dir   : $TASK_DIR"
 [ "$DRY" = 1 ] && note "mode       : DRY RUN (nothing will be changed)"
+[ -n "$APPROVE" ] && note "mode       : APPROVE (record evidence; nothing removed)"
+
+# Are we running from inside the container we are about to take down? Then our
+# own worktree (and the workspace) cannot go yet -- see the reaper below.
+INSIDE=0
+cwd_phys="$(pwd -P 2>/dev/null || true)"
+case "$cwd_phys" in
+"$TASK_DIR" | "$TASK_DIR"/*) INSIDE=1 ;;
+esac
+# Never let this process itself sit in a directory it may delete.
+cd "$ROOT"
+
+# --- herdr session (needed early now: live-agent checks) ---------------------
+# Resolve which session to talk to, without requiring $HERDR_SESSION.
+#
+# herdr injects HERDR_SESSION into the panes it owns, so anything started from
+# a pane inherits it -- but a shell initialised from the profile instead (cron,
+# a background agent, a plain terminal) never sees it, and the CLI then falls
+# back to the "default" session, whose socket usually does not exist. Since
+# `herdr session list` needs no session of its own, the name can simply be
+# looked up: if exactly one session is running, that is unambiguously the one.
+# More than one is a genuine ambiguity, so say so rather than guess.
+HERDR_ARGS=()
+HERDR_OK=0
+resolve_session() {
+  if [ -n "${HERDR_SESSION:-}" ]; then
+    HERDR_OK=1
+    return 0
+  fi
+  local running count
+  running="$(herdr session list 2>/dev/null | awk 'NR>1 && $2=="running" {print $1}')"
+  count="$(grep -c . <<<"$running" || true)"
+  if [ "$count" = "1" ]; then
+    HERDR_ARGS=(--session "$running")
+    HERDR_OK=1
+    note "herdr session: $running (auto-detected)"
+    return 0
+  fi
+  if [ "$count" = "0" ]; then
+    note "no running herdr session -- cannot see live agents; leaving the workspace alone"
+  else
+    note "several herdr sessions running; set HERDR_SESSION to choose:"
+    while IFS= read -r s; do echo "    $s" >&2; done <<<"$running"
+  fi
+  return 1
+}
+if command -v herdr >/dev/null 2>&1; then resolve_session || true; fi
+
+# Live agents whose cwd is under <dir>: "name<TAB>cwd" per line. Empty when the
+# session is unreachable (then nothing can be known, and nothing is assumed).
+live_agents_under() {
+  [ "$HERDR_OK" = 1 ] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null |
+    jq -r --arg d "$1" '.result.agents[]? | select(((.cwd // "") == $d) or ((.cwd // "") | startswith($d + "/")))
+      | "\(.name // .agent_id // "-")\t\(.cwd)"' 2>/dev/null || true
+}
+
+agents_oneline() { tr '\t' ' ' <<<"$1" | paste -sd ';' - ; }
+
+# --- reaper: wait for the session that spawned us to leave -------------------
+if [ "$REAP" = 1 ]; then
+  note "reap       : waiting up to ${WAIT}s for live agents to leave $TASK_DIR"
+  waited=0
+  while :; do
+    la="$(live_agents_under "$TASK_DIR")"
+    [ -n "$la" ] || break
+    if [ "$waited" -ge "$WAIT" ]; then
+      die "reap: gave up after ${WAIT}s; still live: $(agents_oneline "$la")"
+    fi
+    note "reap       : $(date -u +%H:%M:%S) still live after ${waited}s: $(agents_oneline "$la")"
+    sleep 10
+    waited=$((waited + 10))
+  done
+  note "reap       : no live agent in the container after ${waited}s -- proceeding"
+  INSIDE=0
+fi
+
+# --- approval marker (B3) -----------------------------------------------------
+# {task, approved_at, session, evidence, repos: {<repo>: <HEAD sha>}}. Written
+# by --approve for worktrees kept only for unmerged commits; honoured by a plain
+# run when the recorded sha is still the HEAD.
+marker_sha() { # <repo> -> recorded sha or ""
+  [ -f "$MARKER" ] || return 0
+  jq -r --arg r "$1" '.repos[$r] // empty' "$MARKER" 2>/dev/null || true
+}
+marker_desc() {
+  [ -f "$MARKER" ] || return 0
+  jq -r '"approved \(.approved_at) by session \((.session // "") | if . == "" then "-" else . end): \(.evidence)"' "$MARKER" 2>/dev/null || true
+}
+declare -A approve_sha=()
 
 HAVE_GH=0
 command -v gh >/dev/null 2>&1 && HAVE_GH=1
@@ -183,6 +318,7 @@ default_branch() {
 kept=0
 removed=0
 declare -a KEPT_REASONS=()
+declare -a deferred=()
 # Worktree dirs a dry run would have removed. The task-dir pass below reads
 # the disk, where they are still present, so it consults this instead --
 # otherwise a dry run on a fully clean task reports the dir as kept while the
@@ -247,7 +383,48 @@ for wt in "${worktrees[@]:-}"; do
       elif [ "$ahead" != "0" ]; then
         reason="$ahead commit(s) ahead of origin/$base (no gh to confirm they merged)"
       fi
+
+      # The unmerged-commits class of reason -- the only one evidence can lift.
+      unmerged=0
+      case "$reason" in
+      *"commit(s) ahead of origin/"*) unmerged=1 ;;
+      esac
+      if [ "$unmerged" = 1 ]; then
+        # B1: on origin under ANY branch name -> the content is not only here.
+        on_remote="$(git -C "$main" branch -r --contains "$head_sha" 2>/dev/null |
+          awk '$1 !~ /HEAD/ {print $1; exit}' || true)"
+        if [ -n "$on_remote" ]; then
+          note "$name: $reason -- but HEAD is on $on_remote (pushed); removable"
+          reason=""
+        elif [ -n "$APPROVE" ]; then
+          approve_sha[$name]="$head_sha"
+        elif [ "$(marker_sha "$name")" = "$head_sha" ]; then
+          note "$name: $reason -- $(marker_desc); removable"
+          reason=""
+        elif [ -n "$(marker_sha "$name")" ]; then
+          reason="$reason (approval marker is for $(marker_sha "$name" | cut -c1-12), HEAD moved to ${head_sha:0:12})"
+        fi
+      fi
     fi
+  fi
+
+  # B2: a live agent is working in this worktree. From inside the container
+  # that is (at least) us: defer to the reaper. From outside: keep, and say who.
+  live="$(live_agents_under "$wt_phys")"
+  if [ -n "$live" ] && [ "$FORCE" != 1 ]; then
+    if [ "$INSIDE" = 1 ]; then
+      if [ -z "$reason" ]; then
+        deferred+=("$wt")
+        note "$name: hosts this session -- deferred to the reaper"
+        continue
+      fi
+    else
+      reason="live agent in this worktree: $(agents_oneline "$live")${reason:+; $reason}"
+    fi
+  fi
+
+  if [ -n "$APPROVE" ]; then
+    continue
   fi
 
   if [ -n "$reason" ] && [ "$FORCE" != 1 ]; then
@@ -285,6 +462,39 @@ for wt in "${worktrees[@]:-}"; do
   removed=$((removed + 1))
 done
 
+# --- approve: write the marker and stop ---------------------------------------
+
+if [ -n "$APPROVE" ]; then
+  if [ ${#approve_sha[@]} -eq 0 ]; then
+    note "nothing to approve: no worktree is kept only for unmerged commits"
+    if [ ${#KEPT_REASONS[@]} -gt 0 ]; then
+      note "kept for other reasons (not approvable):"
+      for r in "${KEPT_REASONS[@]}"; do echo "    $r" >&2; done
+    fi
+    exit 0
+  fi
+  [ -d "$TASK_DIR" ] || die "task dir missing; nothing to approve"
+  repos_json="{}"
+  for n in "${!approve_sha[@]}"; do
+    repos_json="$(jq -c --arg n "$n" --arg h "${approve_sha[$n]}" '.[$n] = $h' <<<"$repos_json")"
+    note "approve    : $n @ ${approve_sha[$n]:0:12}"
+  done
+  if [ "$DRY" = 1 ]; then
+    note "would write $MARKER"
+  else
+    jq -n --arg t "$TASK" --arg a "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg s "${CLAUDE_SESSION_ID:-}" \
+      --arg e "$APPROVE" --argjson r "$repos_json" \
+      '{task: $t, approved_at: $a, session: $s, evidence: $e, repos: $r}' >"$MARKER"
+    note "wrote      : $MARKER"
+  fi
+  if [ "$INSIDE" = 1 ]; then
+    note "next       : herdr-task-done $TASK   (from inside: your own worktree is swept after you exit)"
+  else
+    note "next       : herdr-task-done $TASK"
+  fi
+  exit 0
+fi
+
 # --- task dir ----------------------------------------------------------------
 
 
@@ -306,8 +516,9 @@ envrc_is_generated() {
   ' "$f")" ]
 }
 
+TASK_DIR_GONE=0
 if [ "$WORKSPACE_ONLY" = 1 ]; then
-  :
+  TASK_DIR_GONE=1
 elif [ -d "$TASK_DIR" ]; then
   # Remaining worktree directories keep the dir (and its .envrc) alive.
   remaining_dirs=0
@@ -317,7 +528,11 @@ elif [ -d "$TASK_DIR" ]; then
     remaining_dirs=$((remaining_dirs + 1))
   done
   if [ "$remaining_dirs" -gt 0 ]; then
-    note "task dir kept -- still has $remaining_dirs worktree dir(s)"
+    if [ ${#deferred[@]} -gt 0 ] && [ "$remaining_dirs" -eq ${#deferred[@]} ]; then
+      note "task dir kept for now -- only the deferred worktree(s) remain"
+    else
+      note "task dir kept -- still has $remaining_dirs worktree dir(s)"
+    fi
   else
     leftovers=()
     for entry in "$TASK_DIR"/.[!.]* "$TASK_DIR"/..?* "$TASK_DIR"/*; do
@@ -334,6 +549,9 @@ elif [ -d "$TASK_DIR" ]; then
       .direnv)
         if [ "$DRY" = 1 ]; then note "would remove direnv cache $entry"; else rm -rf "$entry"; fi
         ;;
+      .closeout.json)
+        if [ "$DRY" = 1 ]; then note "would remove approval marker $entry"; else rm -f "$entry"; fi
+        ;;
       *) leftovers+=("$entry") ;;
       esac
     done
@@ -342,8 +560,9 @@ elif [ -d "$TASK_DIR" ]; then
       for l in "${leftovers[@]}"; do echo "    $l" >&2; done
     elif [ "$DRY" = 1 ]; then
       note "would remove task dir $TASK_DIR"
+      TASK_DIR_GONE=1
     else
-      rmdir "$TASK_DIR" && note "removed task dir"
+      rmdir "$TASK_DIR" && note "removed task dir" && TASK_DIR_GONE=1
     fi
   fi
 fi
@@ -352,38 +571,14 @@ fi
 # Closing the workspace closes every tab in it, so there is nothing to
 # enumerate. Needs the socket, which only exists inside a herdr session.
 
-# Resolve which session to talk to, without requiring $HERDR_SESSION.
-#
-# herdr injects HERDR_SESSION into the panes it owns, so anything started from
-# a pane inherits it -- but a shell initialised from the profile instead (cron,
-# a background agent, a plain terminal) never sees it, and the CLI then falls
-# back to the "default" session, whose socket usually does not exist. Since
-# `herdr session list` needs no session of its own, the name can simply be
-# looked up: if exactly one session is running, that is unambiguously the one.
-# More than one is a genuine ambiguity, so say so rather than guess.
-HERDR_ARGS=()
-resolve_session() {
-  [ -n "${HERDR_SESSION:-}" ] && return 0
-  local running count
-  running="$(herdr session list 2>/dev/null | awk 'NR>1 && $2=="running" {print $1}')"
-  count="$(grep -c . <<<"$running" || true)"
-  if [ "$count" = "1" ]; then
-    HERDR_ARGS=(--session "$running")
-    note "herdr session: $running (auto-detected)"
-    return 0
-  fi
-  if [ "$count" = "0" ]; then
-    note "no running herdr session -- leaving the workspace alone"
-  else
-    note "several herdr sessions running; set HERDR_SESSION to choose:"
-    while IFS= read -r s; do echo "    $s" >&2; done <<<"$running"
-  fi
-  return 1
-}
-
+live_all="$(live_agents_under "$TASK_DIR")"
 if [ "$KEEP_WORKSPACE" = 1 ]; then
   note "workspace kept (--keep-workspace)"
-elif ! resolve_session; then
+elif [ ${#deferred[@]} -gt 0 ]; then
+  note "workspace kept for now -- closed by the reaper once this session has left"
+elif [ -n "$live_all" ] && [ "$FORCE" != 1 ]; then
+  note "workspace kept -- live agent(s) in the container: $(agents_oneline "$live_all")"
+elif [ "$HERDR_OK" != 1 ]; then
   echo "  herdr --session <name> workspace list | jq -r '.result.workspaces[] | select(.label==\"$TASK\") | .workspace_id' | xargs -r herdr --session <name> workspace close" >&2
 elif ! command -v jq >/dev/null 2>&1; then
   note "jq not on PATH -- close the workspace manually"
@@ -397,6 +592,7 @@ else
   elif [ "$DRY" = 1 ]; then
     note "would close workspace $ws"
   else
+    [ -z "$live_all" ] || note "closing workspace $ws over live agent(s) (--force): $(agents_oneline "$live_all")"
     if herdr "${HERDR_ARGS[@]}" workspace close "$ws" >/dev/null 2>&1; then
       note "closed workspace $ws"
     else
@@ -405,10 +601,62 @@ else
   fi
 fi
 
+# --- wif stream (B5) -----------------------------------------------------------
+# Once the task dir is gone (or force-clean has done the rest) the stream is
+# archived. "no stream" is not a failure.
+
+if [ "$NO_WIF" = 1 ]; then
+  :
+elif [ ${#deferred[@]} -gt 0 ]; then
+  :                                   # the reaper closes it with the task dir
+elif [ "$TASK_DIR_GONE" = 1 ] && command -v wif >/dev/null 2>&1; then
+  if [ "$DRY" = 1 ]; then
+    note "would close wif stream $TASK"
+  elif wif_out="$(cd "$ROOT" && wif mark --stream "$TASK" -s closed 2>&1)"; then
+    note "wif        : stream $TASK closed"
+  else
+    note "wif        : $(tr '\n' ' ' <<<"$wif_out")"
+  fi
+fi
+
+# --- reaper (B4) ------------------------------------------------------------------
+# We are inside the container: our own worktree, the task dir, the stream and
+# the workspace are still here. A detached re-run waits for every agent in the
+# container (this session included) to leave, then finishes the job.
+
+if [ ${#deferred[@]} -gt 0 ] && [ "$DRY" != 1 ]; then
+  log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-task"
+  mkdir -p "$log_dir"
+  log="$log_dir/$TASK.reap.log"
+  reap_args=("$TASK" --root "$ROOT" --reap --wait "$WAIT")
+  [ "$KEEP_BRANCHES" = 1 ] && reap_args+=(--keep-branches)
+  [ "$KEEP_WORKSPACE" = 1 ] && reap_args+=(--keep-workspace)
+  [ "$NO_WIF" = 1 ] && reap_args+=(--no-wif)
+  echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) reaper spawned by pid $$ (cwd was $cwd_phys)" >>"$log"
+  # Detach properly. A plain `( nohup … & )` leaves the forked subshell alive
+  # holding our stdout/stderr, so a caller that pipes this script's output
+  # (`herdr-task-done x 2>&1 | grep …`, as an agent does) blocks until the
+  # reaper finishes -- measured. perl's double fork + setsid releases every
+  # inherited descriptor; the `exec … &` form is the fallback without perl.
+  if command -v perl >/dev/null 2>&1; then
+    (cd "$ROOT" && REAP_LOG="$log" perl -MPOSIX -e '
+      fork and exit 0; POSIX::setsid(); fork and exit 0;
+      open(STDIN, "<", "/dev/null"); open(STDOUT, ">>", $ENV{REAP_LOG}); open(STDERR, ">>&", \*STDOUT);
+      exec @ARGV' "$SELF" "${reap_args[@]}")
+  else
+    (cd "$ROOT" && exec nohup "$SELF" "${reap_args[@]}" >>"$log" 2>&1 </dev/null) &
+  fi
+  note "deferred   : $(for d in "${deferred[@]}"; do basename "$d"; done | tr '\n' ' ')-- own worktree, task dir, stream and workspace"
+  note "reaper     : spawned; it waits for this session's agent to exit (log: $log)"
+  note "next       : EXIT THIS SESSION. The rest is swept within ~10s of the last agent leaving."
+elif [ ${#deferred[@]} -gt 0 ]; then
+  note "would defer $(for d in "${deferred[@]}"; do basename "$d"; done | tr '\n' ' ')to a detached reaper (dry run)"
+fi
+
 # --- summary -----------------------------------------------------------------
 
 if [ ${#KEPT_REASONS[@]} -gt 0 ]; then
   note "kept $kept:"
   for r in "${KEPT_REASONS[@]}"; do echo "    $r" >&2; done
 fi
-note "done -- $removed removed, $kept kept"
+note "done -- $removed removed, $kept kept${deferred[0]:+, ${#deferred[@]} deferred}"

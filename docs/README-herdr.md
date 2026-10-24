@@ -494,19 +494,51 @@ herdr-task-force-clean <task> [--dry-run]    # discards everything, on the recor
 
 [`herdr-task-done`](../bin/herdr-task-done.sh) discovers the task's worktrees
 from the task dir (never re-specified), and removes each one only when it is
-clean and either level with the default branch or at the head of a MERGED
-pull request. Anything else is reported and left alone. Once every worktree
-has gone it deletes the `.envrc` **only if it is exactly what `herdr-task`
-generated** (a hand-edited one is kept and named), drops the `.direnv/`
-cache, removes the task dir, and closes the herdr workspace.
+clean, no OPEN pull request has its branch as head, no live herdr agent is
+working in it, and its commits are provably elsewhere: level with the default
+branch, at the head of a MERGED pull request, **reachable from any pushed
+remote branch** (the content is on origin whatever the branch is called), or
+named by an approval marker (below). Anything else is reported and left
+alone. Once every worktree has gone it deletes the `.envrc` **only if it is
+exactly what `herdr-task` generated** (a hand-edited one is kept and named),
+drops the `.direnv/` cache and the marker, removes the task dir, archives the
+task's [wif](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/wif)
+stream (`--no-wif` to skip), and closes the herdr workspace — unless a live
+agent is still in it.
+
+**Closing out from inside the session.** The end of a session is where you
+are surest everything is accounted for, but a session cannot delete the
+directory it is standing in or close the pane it runs in. So the run does
+everything else now and defers its own worktree, the task dir, the stream and
+the workspace to a detached **reaper** (`nohup` + `setsid`, log at
+`~/.local/state/herdr-task/<task>.reap.log`) that polls `herdr agent list`
+until no agent remains in the container (up to `--wait`, default 2h), then
+re-runs `herdr-task-done <task> --reap`. The in-session output ends with
+"EXIT THIS SESSION"; do that and the rest is swept.
+
+**Approval marker: evidence git cannot see.** Sometimes the session knows a
+branch is safe for reasons the rules above cannot check — its commits are
+byte-identical to another branch's open PR, say. Record that from inside:
+
+```bash
+herdr-task-done <task> --approve "same SHAs as head of open PR just-agents#35 (robin/…)"
+herdr-task-done <task>
+```
+
+`--approve` writes `<task-dir>/.closeout.json` naming each worktree kept
+*only* for unmerged commits and its exact HEAD; the plain run then removes
+those while the HEAD is unchanged (a later commit re-blocks). It never
+overrides a dirty tree, an open PR or a live agent. The
+[`worktrees-closeout`](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/worktrees-closeout)
+skill is the usual author of the evidence string.
 
 [`herdr-task-force-clean`](../bin/herdr-task-force-clean.sh) is for after you
 have read that report and want it gone anyway: every worktree under the task
 dir is force-removed (dirty, locked or unmerged), its branch deleted, the task
-dir `rm -rf`'d, and the workspace closed. It prints what it discards (dirty
-path counts, commits not on the default branch) so the loss is recorded. It
-will only ever delete a directory directly under `.worktrees-herdr/`, and
-never through a symlink.
+dir `rm -rf`'d, and the workspace closed — over a live agent too, naming it.
+It prints what it discards (dirty path counts, commits not on the default
+branch) so the loss is recorded. It will only ever delete a directory directly
+under `.worktrees-herdr/`, and never through a symlink.
 
 ### `bin/herdr-dispatch.sh` — drive agents in a task workspace
 

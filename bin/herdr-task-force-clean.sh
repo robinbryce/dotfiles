@@ -42,6 +42,7 @@ Options:
   --dry-run         report what would be destroyed; change nothing
   --keep-branches   remove worktrees and the task dir but leave branches
   --keep-workspace  leave the herdr workspace open
+  --no-wif          do not close the wif stream
   -h, --help        this
 EOF
   exit "${1:-0}"
@@ -62,6 +63,7 @@ ROOT="${HERDR_TASK_ROOT:-}"
 DRY=0
 KEEP_BRANCHES=0
 KEEP_WORKSPACE=0
+NO_WIF=0
 
 args=()
 while [ $# -gt 0 ]; do
@@ -73,6 +75,7 @@ while [ $# -gt 0 ]; do
   --dry-run) DRY=1 && shift ;;
   --keep-branches) KEEP_BRANCHES=1 && shift ;;
   --keep-workspace) KEEP_WORKSPACE=1 && shift ;;
+  --no-wif) NO_WIF=1 && shift ;;
   -h | --help) usage 0 ;;
   -*) die "unknown option: $1 (see --help)" ;;
   *)
@@ -225,7 +228,10 @@ if [ "$KEEP_WORKSPACE" = 1 ]; then
 elif [ -z "$TASK_DONE" ] || [ ! -x "$TASK_DONE" ]; then
   note "herdr-task-done not found -- close the workspace labelled '$TASK' by hand"
 else
-  done_args=(--root "$ROOT" --workspace-only)
+  # --force: this is the "I want it gone" tool, so the workspace closes even
+  # over a live agent (herdr-task-done names the agents it closes over).
+  done_args=(--root "$ROOT" --workspace-only --force)
+  [ "$NO_WIF" = 1 ] && done_args+=(--no-wif)
   [ "$DRY" = 1 ] && done_args+=(--dry-run)
   exec "$TASK_DONE" "$TASK" "${done_args[@]}"
 fi
