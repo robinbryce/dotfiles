@@ -32,7 +32,9 @@
 # herdr-dispatch creates a missing tab on demand). Each label is prefixed with
 # herdr's own tab number, so it names the key that herdr's prefix+N binding
 # uses to select it. When `wif` is on PATH the task's wif stream is adopted too
-# (goal/parent from -g/-p), and a next-steps footer says where to go.
+# (goal/parent from -g/-p), and a next-steps footer says where to go and
+# which launcher to use (claude-<profile>: only a profile launcher carries
+# the wif hooks, so a bare `claude`/just-claude under ~/.claude binds nothing).
 #
 # Design decisions (see docs/README-herdr.md "Hooks and scripts"):
 #   * Worktrees live at <scope-root>/.worktrees-herdr/<task>/<repo>. The scope
@@ -591,6 +593,26 @@ note "done -> workspace '$TASK': ${#ok_repos[@]} repos, ${#tab_repos[@]} repo ta
 [ "$failed_tabs" -eq 0 ] || die "$failed_tabs tab(s) could not be created (see above)"
 
 # --- next steps --------------------------------------------------------------
+# The launcher to name: the profile whose settings carry the wif hooks. wif
+# knows the scope of a directory (scope names == profile names); without wif,
+# fall back to the scope roots the agentfiles wrappers use.
+launcher_for_task_dir() {
+  local p=""
+  if command -v wif >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    p="$(cd "$TASK_DIR" && wif where --json 2>/dev/null | jq -r '.scope // empty' 2>/dev/null || true)"
+  fi
+  if [ -z "$p" ]; then
+    case "$TASK_DIR" in
+    "$HOME/Dev/justgames" | "$HOME/Dev/justgames/"*) p=justgames ;;
+    "$HOME/Dev/personal/forestrie" | "$HOME/Dev/personal/forestrie/"*) p=forestrie ;;
+    "$HOME/Dev/personal/home" | "$HOME/Dev/personal/home/"*) p=home ;;
+    *) p=personal ;;
+    esac
+  fi
+  [ -d "$HOME/.claude-$p" ] || p=personal
+  if [ -d "$HOME/.claude-$p" ]; then echo "claude-$p"; else echo "claude"; fi
+}
+launcher="$(launcher_for_task_dir)"
 note "next       : ${first_num:+prefix+$first_num  (tab $first_num:$first_repo)   or: }cd $TASK_DIR/$first_repo"
-note "             just-claude                         # SKILLS_PATH -> --plugin-dir"
+note "             $launcher                    # profile launcher: wif hooks + SKILLS_PATH -> --plugin-dir"
 [ -z "$STREAM_FILE" ] || note "             wif show                            # stream: $STREAM_FILE"

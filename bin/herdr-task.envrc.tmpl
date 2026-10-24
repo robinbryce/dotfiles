@@ -2,7 +2,8 @@
 # Absolute, priority-ordered (by herdr-task's repo argument order) list of
 # --plugin-dir paths, one per repo: <repo>/just-agents/skills for every repo,
 # except a repo literally named "just-agents", which contributes its own
-# workflow/skills (vendored/ skills are ignored for now). just-claude turns
-# each colon-separated entry into a --plugin-dir flag when SKILLS_PATH is set.
+# workflow/skills (vendored/ skills are ignored for now). The claude-<profile>
+# launchers (agentfiles wrappers.sh) and the just-claude shim turn each
+# colon-separated entry into a --plugin-dir flag when SKILLS_PATH is set.
 export SKILLS_PATH="__SKILLS_PATH__"
 # --- end herdr-task managed block ---

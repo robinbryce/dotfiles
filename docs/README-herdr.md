@@ -393,8 +393,9 @@ Run it **from inside the scope's herdr session**. It:
 5. adopts the task's [wif](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/wif)
    stream (`wif adopt <task> -g … -p …`) when `wif` is on `PATH`, so the
    container is tracked from birth with its goal and parent (see **wif** below),
-6. prints a next-steps footer — the tab key or `cd` path, `just-claude`,
-   `wif show` — and leaves your focus where it is. Pass `--and-focus` to be
+6. prints a next-steps footer — the tab key or `cd` path, the profile
+   launcher (`claude-justgames` …), `wif show` — and leaves your focus where
+   it is. Pass `--and-focus` to be
    switched into the workspace (its first repo tab) instead.
 
 **Conventions** (the three questions this script settled):
@@ -499,7 +500,7 @@ herdr-task: herdr session 'forestrie' is not answering on its socket --
 Because worktrees sit under the scope root — which is not itself a git repo —
 they need no per-repo `.gitignore` entry.
 
-**Skills auto-load: `SKILLS_PATH` + `just-claude`.** Claude Code has no
+**Skills auto-load: `SKILLS_PATH` + the profile launchers.** Claude Code has no
 setting for extra skill directories — only `.claude/skills` (not this repo
 set's `just-agents/skills` convention) and the CLI's `--plugin-dir` flag. So
 `herdr-task` also (re)writes `<task-dir>/.envrc`, setting `SKILLS_PATH` to a
@@ -519,10 +520,22 @@ with `source_up_if_exists` so scope-level `.envrc` (e.g. `HERDR_REPOS_*`)
 still cascades down. `direnv allow` runs automatically if `direnv` is on
 `PATH`.
 
-[`just-claude`](../bin/just-claude.sh) (linked to `~/.local/bin/just-claude`)
-is the consumer: use it instead of `claude` inside a task dir and it reads
-`$SKILLS_PATH`, turning each entry into a `--plugin-dir <path>` flag before
-`exec`-ing the real `claude`. Template:
+The consumers are the **profile launchers** — `claude-justgames`,
+`claude-personal`, `claude-forestrie`, `claude-home`, and the bare `claude`
+router — generated into `~/.config/agentfiles/wrappers.sh` by
+`agentfiles bootstrap` / `agentfiles wrappers` and sourced by
+[`profiles/common/agents.sh`](../profiles/common/agents.sh). Each turns
+`$SKILLS_PATH` into `--plugin-dir <path>` flags **and** sets
+`CLAUDE_CONFIG_DIR` to the profile whose `settings.json` carries the wif
+hooks and statusline; that is what binds the session to its stream. A bare
+`command claude` runs under `~/.claude` and binds to nothing, which is why
+these are the only launchers to use. The `claude` router picks the profile
+from direnv's `CLAUDE_CONFIG_DIR`, else the directory's scope root
+(`~/Dev/justgames` → justgames, `~/Dev/personal/forestrie` → forestrie,
+`~/Dev/personal/home` → home, else personal / `DOTFILES_ROLE`). `herdr-task`'s
+footer names the right one. [`just-claude`](../bin/just-claude.sh) remains as
+a shim that does the same selection and says which launcher to use next time.
+Template:
 [`bin/herdr-task.envrc.tmpl`](../bin/herdr-task.envrc.tmpl), read from beside
 the script (symlink-resolved, so it's found however `herdr-task` was invoked).
 
