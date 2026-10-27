@@ -163,6 +163,9 @@ link_herdr_config() {
   # work); herdr-task-force-clean: the same teardown with no safety net.
   link_file "$DOTFILES_ROOT/bin/herdr-task-done.sh" "$HOME/.local/bin/herdr-task-done"
   link_file "$DOTFILES_ROOT/bin/herdr-task-force-clean.sh" "$HOME/.local/bin/herdr-task-force-clean"
+  # herdr-task-refresh: fast-forward every worktree in a herdr-task container
+  # to its default branch (maintenance for long-running/standing containers).
+  link_file "$DOTFILES_ROOT/bin/herdr-task-refresh.sh" "$HOME/.local/bin/herdr-task-refresh"
   # just-claude: claude cli wrapper that turns a herdr-task-generated
   # SKILLS_PATH into --plugin-dir flags (see bin/herdr-task.envrc.tmpl).
   link_file "$DOTFILES_ROOT/bin/just-claude.sh" "$HOME/.local/bin/just-claude"
