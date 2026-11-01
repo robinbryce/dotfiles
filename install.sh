@@ -213,6 +213,30 @@ install_graphite_cli() {
 
 install_graphite_cli
 
+# dox: the docs checker (robinbryce/dox). Installed as a uv tool from a pinned
+# tag; bump DOX_VERSION to upgrade. Which rules it checks comes from the
+# schema repo a scope sets in its .envrc (DOX_SCHEMA_REPO), not from here.
+DOX_VERSION="v0.1.0"
+
+install_dox_cli() {
+  if [[ "$PROFILE" == "linux-minimal" ]]; then
+    return 0
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "dox: skipped (uv not found; https://docs.astral.sh/uv/)" >&2
+    return 0
+  fi
+  local want="dox ${DOX_VERSION#v}"
+  if command -v dox >/dev/null 2>&1 && [[ "$(dox --version 2>/dev/null)" == "$want" ]]; then
+    echo "dox: already installed ($want)"
+    return 0
+  fi
+  echo "Installing dox ${DOX_VERSION} via uv tool..."
+  uv tool install --force --python 3.12 "git+https://github.com/robinbryce/dox@${DOX_VERSION}"
+}
+
+install_dox_cli
+
 install_tailscale() {
   # Opt-in (unlike everything else in this script): the official installer
   # needs sudo (adds a repo, installs the package, enables the systemd
