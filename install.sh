@@ -216,7 +216,7 @@ install_graphite_cli
 # dox: the docs checker (robinbryce/dox). Installed as a uv tool from a pinned
 # tag; bump DOX_VERSION to upgrade. Which rules it checks comes from the
 # schema repo a scope sets in its .envrc (DOX_SCHEMA_REPO), not from here.
-DOX_VERSION="v0.1.0"
+DOX_VERSION="v0.2.0"
 
 install_dox_cli() {
   if [[ "$PROFILE" == "linux-minimal" ]]; then
