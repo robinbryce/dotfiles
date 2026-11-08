@@ -3,6 +3,8 @@
 alias nv='NVIM_APPNAME=nv nvim'
 alias nvf='NVIM_APPNAME=nvf nvim'
 alias nvi='NVIM_APPNAME=nvi nvim'
+# nvfd [base]: nvf opened on diffview of this branch vs origin/HEAD (or base).
+nvfd() { NVF_DIFFVIEW="${1:-1}" NVIM_APPNAME=nvf nvim; }
 alias ta='task -s'
 
 alias sessions='tmux list-sessions'
