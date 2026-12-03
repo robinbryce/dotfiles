@@ -1,0 +1,371 @@
+#!/usr/bin/env bash
+# Tests for bin/herdr-task-done.sh. Each case builds a throwaway scope root --
+# bare "origin" repos, their clones, task containers of linked worktrees -- and
+# runs the script against it with fake gh, herdr and wif first on PATH. The
+# fakes answer from JSON state files the case writes, and record what the
+# script asked them to do.
+#
+#   tests/herdr-task-done.test.sh             # every case
+#   tests/herdr-task-done.test.sh t_<name>…   # just these
+#
+# Needs git >= 2.31, jq and bash >= 4. Nothing outside one mktemp dir is
+# touched: git reads a private global config and HOME points into the dir.
+
+# jq programs sit in single quotes on purpose: $x there is a jq variable.
+# shellcheck disable=SC2016
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SCRIPT="$HERE/../bin/herdr-task-done.sh"
+T="$(mktemp -d "${TMPDIR:-/tmp}/herdr-task-done-test.XXXXXX")"
+T="$(cd "$T" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
+
+export HOME="$T/home" XDG_STATE_HOME="$T/state"
+mkdir -p "$HOME"
+export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+git config --global user.name "herdr-task-done test"
+git config --global user.email test@example.invalid
+git config --global init.defaultBranch main
+git config --global commit.gpgsign false
+git config --global tag.gpgsign false
+git config --global advice.detachedHead false
+# Origins are local bare repos reached through url.<path>.insteadOf, so the
+# configured remote URL is not a local path. Submodules need file transport.
+git config --global protocol.file.allow always
+unset HERDR_SESSION HERDR_TASK_ROOT GIT_DIR GIT_WORK_TREE
+
+# --- fakes -------------------------------------------------------------------
+
+FAKE="$T/bin"
+mkdir -p "$FAKE"
+
+# gh: default branch, PRs by head branch, and PRs by commit, from $HTD_GH_STATE
+# ({"prs": [{number, state, headRefName, headRefOid, commits: [sha…]}]}).
+cat >"$FAKE/gh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+state="${HTD_GH_STATE:?}"
+jqexpr=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --jq) jqexpr="$2" && shift 2 ;;
+  *) args+=("$1") && shift ;;
+  esac
+done
+set -- "${args[@]}"
+out() { if [ -n "$jqexpr" ]; then jq -r "$jqexpr"; else cat; fi; }
+case "$1 ${2:-}" in
+"repo view") jq -n '{defaultBranchRef: {name: "main"}}' | out ;;
+"pr list")
+  head=""
+  shift 2
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --head) head="$2" && shift 2 ;;
+    --state | --json | -R | --limit) shift 2 ;;
+    *) shift ;;
+    esac
+  done
+  jq --arg h "$head" '[.prs[] | select(.headRefName == $h) | {number, state, headRefName, headRefOid}]' "$state" | out
+  ;;
+api\ *)
+  if [[ "$2" =~ /commits/([0-9a-f]+)/pulls$ ]]; then
+    jq --arg s "${BASH_REMATCH[1]}" '[.prs[]
+      | select(.headRefOid == $s or any((.commits // [])[]; . == $s))
+      | {number, state: (if .state == "OPEN" then "open" else "closed" end),
+         merged_at: (if .state == "MERGED" then "2026-12-01T00:00:00Z" else null end),
+         head: {sha: .headRefOid, ref: .headRefName}}]' "$state" | out
+  else
+    echo '{"message": "Not Found"}'
+    exit 1
+  fi
+  ;;
+*)
+  echo "fake gh: unsupported: $*" >&2
+  exit 1
+  ;;
+esac
+EOF
+
+# herdr: agents, panes and workspaces from $HTD_HERDR_STATE; a workspace close
+# is logged to $HTD_HERDR_LOG and drops the workspace from the state.
+cat >"$FAKE/herdr" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+state="${HTD_HERDR_STATE:?}"
+while [ "${1:-}" = "--session" ]; do shift 2; done
+case "${1:-} ${2:-}" in
+"agent list") jq '{result: {agents: .agents}}' "$state" ;;
+"workspace list") jq '{result: {workspaces: .workspaces}}' "$state" ;;
+"pane list")
+  ws=""
+  [ "${3:-}" = "--workspace" ] && ws="$4"
+  jq --arg w "$ws" '{result: {panes: [.panes[] | select($w == "" or .workspace_id == $w)]}}' "$state"
+  ;;
+"workspace close")
+  echo "workspace close $3" >>"${HTD_HERDR_LOG:?}"
+  jq --arg w "$3" '.workspaces |= map(select(.workspace_id != $w))
+    | .panes |= map(select(.workspace_id != $w)) | .agents |= map(select(.workspace_id != $w))' \
+    "$state" >"$state.tmp" && mv "$state.tmp" "$state"
+  ;;
+"session list") printf 'NAME STATUS\ntest running\n' ;;
+*)
+  echo "fake herdr: unsupported: $*" >&2
+  exit 1
+  ;;
+esac
+EOF
+
+cat >"$FAKE/wif" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"${HTD_WIF_LOG:?}"
+EOF
+
+chmod +x "$FAKE"/*
+export PATH="$FAKE:$PATH"
+
+# --- fixtures ----------------------------------------------------------------
+
+# A fresh scope root for the calling case: $C holds origins/ and the state
+# files, $ROOT is the scope root with .worktrees-herdr/ under it.
+new_case() {
+  CASE="${FUNCNAME[1]}"
+  C="$T/$CASE"
+  ROOT="$C/root"
+  mkdir -p "$C/origins" "$ROOT/.worktrees-herdr"
+  export HTD_GH_STATE="$C/gh.json" HTD_HERDR_STATE="$C/herdr.json"
+  export HTD_HERDR_LOG="$C/herdr.log" HTD_WIF_LOG="$C/wif.log"
+  echo '{"prs": []}' >"$HTD_GH_STATE"
+  echo '{"workspaces": [], "panes": [], "agents": []}' >"$HTD_HERDR_STATE"
+  : >"$HTD_HERDR_LOG"
+  : >"$HTD_WIF_LOG"
+}
+
+origin_url() { echo "https://example.invalid/$CASE/$1.git"; }
+
+# <name>: a bare origin, and its clone at $ROOT/<name> with one commit on main.
+mk_repo() {
+  git init -q --bare "$C/origins/$1.git"
+  git config --global "url.$C/origins/$1.git.insteadOf" "$(origin_url "$1")"
+  git clone -q "$(origin_url "$1")" "$ROOT/$1" 2>/dev/null
+  git -C "$ROOT/$1" commit -q --allow-empty -m base
+  git -C "$ROOT/$1" push -q origin main
+}
+
+# <task> <repo> <branch> [<dir>]: a linked worktree of <repo> on a new branch
+# from origin/main, at .worktrees-herdr/<task>/<dir>. Prints its path.
+mk_wt() {
+  local d="$ROOT/.worktrees-herdr/$1/${4:-$2}"
+  mkdir -p "$ROOT/.worktrees-herdr/$1"
+  git -C "$ROOT/$2" worktree add -q -b "$3" "$d" origin/main 2>/dev/null
+  echo "$d"
+}
+
+# <dir> <word>: commit a new file in <dir>. Prints the new HEAD.
+commit_in() {
+  echo "$2" >"$1/file-$2"
+  git -C "$1" add -A
+  git -C "$1" commit -qm "$2"
+  git -C "$1" rev-parse HEAD
+}
+
+jq_state() {
+  local f="$1"
+  shift
+  jq "$@" "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+}
+
+# <number> <OPEN|MERGED|CLOSED> <head branch> <head sha> [<commit sha>…]
+pr() {
+  local commits
+  commits="$(printf '%s\n' "${@:5}" | jq -R . | jq -sc 'map(select(length > 0))')"
+  jq_state "$HTD_GH_STATE" --argjson n "$1" --arg s "$2" --arg b "$3" --arg h "$4" --argjson c "$commits" \
+    '.prs += [{number: $n, state: $s, headRefName: $b, headRefOid: $h, commits: $c}]'
+}
+
+# <id> <label>
+ws() {
+  jq_state "$HTD_HERDR_STATE" --arg i "$1" --arg l "$2" '.workspaces += [{workspace_id: $i, label: $l}]'
+}
+
+# <workspace id> <pane id> <cwd> [<agent status>]: a pane; with a status other
+# than "unknown", an agent in it too.
+pane() {
+  jq_state "$HTD_HERDR_STATE" --arg w "$1" --arg p "$2" --arg c "$3" --arg s "${4:-unknown}" \
+    '.panes += [{workspace_id: $w, pane_id: $p, cwd: $c, agent_status: $s}]
+     | if $s == "unknown" then . else .agents += [{workspace_id: $w, pane_id: $p, cwd: $c,
+         agent_status: $s, agent: "claude", terminal_title_stripped: "test agent"}] end'
+}
+
+# Run the script from <dir> (default: outside the scope root). Sets OUT and RC.
+htd_in() {
+  local dir="$1"
+  shift
+  set +e
+  OUT="$(cd "$dir" && env HERDR_SESSION=test "$SCRIPT" "$@" --root "$ROOT" 2>&1)"
+  RC=$?
+  set -e
+}
+htd() { htd_in "$C" "$@"; }
+
+# --- assertions ----------------------------------------------------------------
+
+fail() {
+  echo "  FAIL: $*"
+  # shellcheck disable=SC2001 # indent every line of the captured output
+  sed 's/^/    | /' <<<"$OUT"
+  return 1
+}
+has() { grep -qF -- "$1" <<<"$OUT" || fail "output lacks: $1"; }
+lacks() { ! grep -qF -- "$1" <<<"$OUT" || fail "output has: $1"; }
+gone() { [ ! -e "$1" ] || fail "still exists: $1"; }
+present() { [ -e "$1" ] || fail "missing: $1"; }
+rc_is() { [ "$RC" = "$1" ] || fail "exit $RC, want $1"; }
+closed() { grep -qxF "workspace close $1" "$HTD_HERDR_LOG" || fail "workspace $1 not closed"; }
+not_closed() { ! grep -qxF "workspace close $1" "$HTD_HERDR_LOG" || fail "workspace $1 closed"; }
+branch_gone() { ! git -C "$ROOT/$1" rev-parse --verify --quiet "refs/heads/$2" >/dev/null || fail "branch $2 still in $1"; }
+
+# --- cases: the rules that already held ----------------------------------------
+
+t_level_worktree_closes_everything() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  ws w1 t1
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+  htd t1
+  rc_is 0
+  gone "$wt"
+  gone "$ROOT/.worktrees-herdr/t1"
+  branch_gone r t1
+  closed w1
+  grep -qF -- "mark --stream t1 -s closed" "$HTD_WIF_LOG" || fail "wif stream not closed"
+}
+
+t_dry_run_changes_nothing() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  ws w1 t1
+  htd t1 --dry-run
+  rc_is 0
+  present "$wt"
+  has "would remove worktree r"
+  not_closed w1
+}
+
+t_dirty_worktree_kept() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  echo x >"$wt/scratch"
+  htd t1
+  present "$wt"
+  has "r: uncommitted changes"
+}
+
+t_open_pr_kept() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  pr 5 OPEN t1 "$sha"
+  htd t1
+  present "$wt"
+  has "open PR #5 still has this branch as head"
+}
+
+t_merged_pr_at_head_removed() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  pr 6 MERGED t1 "$sha"
+  htd t1
+  gone "$wt"
+  branch_gone r t1
+}
+
+t_pushed_branch_removed() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  commit_in "$wt" one >/dev/null
+  git -C "$wt" push -q origin t1
+  htd t1
+  gone "$wt"
+  has "(pushed); removable"
+}
+
+t_unpushed_commits_kept() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  commit_in "$wt" one >/dev/null
+  htd t1
+  present "$wt"
+  has "1 commit(s) ahead of origin/main with no MERGED PR at this head"
+}
+
+t_live_agent_worktree_kept() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  ws w1 t1
+  pane w1 w1:p2 "$wt" idle
+  htd t1
+  present "$wt"
+  has "live agent in this worktree"
+  not_closed w1
+}
+
+t_uninitialised_submodules_removed() {
+  new_case
+  mk_repo sub
+  mk_repo r
+  git -C "$ROOT/r" submodule add -q "$(origin_url sub)" lib/sub 2>/dev/null
+  git -C "$ROOT/r" commit -qm "add sub"
+  git -C "$ROOT/r" push -q origin main
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  htd t1
+  rc_is 0
+  gone "$wt"
+}
+
+# --- runner --------------------------------------------------------------------
+
+if [ $# -gt 0 ]; then
+  cases=("$@")
+else
+  mapfile -t cases < <(declare -F | awk '$3 ~ /^t_/ {print $3}')
+fi
+passed=0
+failed=()
+for t in "${cases[@]}"; do
+  set +e
+  ("$t") >"$T/$t.log" 2>&1
+  rc=$?
+  set -e
+  if [ "$rc" = 0 ]; then
+    passed=$((passed + 1))
+    echo "ok   $t"
+  else
+    failed+=("$t")
+    echo "FAIL $t"
+    sed 's/^/     /' "$T/$t.log"
+  fi
+done
+echo "${passed} passed, ${#failed[@]} failed"
+[ ${#failed[@]} -eq 0 ]
