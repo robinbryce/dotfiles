@@ -84,6 +84,9 @@
 # unregistered. Let the consumer drain its input and redirect instead.
 
 set -euo pipefail
+# Every git call below names its repo with -C. An inherited GIT_DIR would
+# override that and make any directory look like the top of that repo.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR
 
 die() {
   echo "herdr-task-done: $*" >&2
@@ -554,8 +557,9 @@ for wt in "${worktrees[@]:-}"; do
   common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   # A plain directory inside some other repo (the scope root is often one)
   # resolves to that repo. Its state says nothing about this directory, so
-  # only a directory that is the top of its own working tree is judged.
-  if [ -z "$common" ] ||
+  # only a directory that is the top of its own working tree, and holds its
+  # own .git (a clone's dir, a linked worktree's file), is judged.
+  if [ -z "$common" ] || [ ! -e "$wt/.git" ] ||
     [ "$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null || true)" != "$(cd "$wt" && pwd -P)" ]; then
     KEPT_REASONS+=("$name: not a git worktree -- left alone")
     kept=$((kept + 1))

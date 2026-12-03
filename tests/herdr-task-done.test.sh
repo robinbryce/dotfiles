@@ -611,7 +611,7 @@ t_clone_of_a_local_path_kept() {
 # --force included. Each row: <setup>; the run's extra arguments.
 t_plain_dir_in_the_task_dir_left_alone() {
   local row notes
-  for row in repo-root repo-root-force; do
+  for row in repo-root repo-root-force git-dir-exported; do
     new_case "$row"
     notes="$ROOT/.worktrees-herdr/t1/notes"
     mkdir -p "$notes"
@@ -622,9 +622,15 @@ t_plain_dir_in_the_task_dir_left_alone() {
       git init -q "$ROOT"
       echo '*' >"$ROOT/.git/info/exclude"
       ;;
+    git-dir-exported)
+      # The caller's environment names some other repo's git dir.
+      git init -q "$C/other"
+      echo '*' >"$C/other/.git/info/exclude"
+      ;;
     esac
     case "$row" in
     *-force) htd t1 --force ;;
+    git-dir-exported) GIT_DIR="$C/other/.git" htd t1 ;;
     *) htd t1 ;;
     esac
     present "$notes/only-copy.md"
