@@ -565,8 +565,12 @@ clone_blockers() {
     local b open
     while IFS= read -r b; do
       [ -n "$b" ] || continue
-      open="$(cd "$c" && gh pr list --head "$b" --state all --json number,state \
-        --jq '[.[] | select(.state == "OPEN") | "#\(.number)"] | join(", ")' </dev/null 2>/dev/null || true)"
+      # A failing gh is not "no PRs": it cannot show there is no open one.
+      if ! open="$(cd "$c" && gh pr list --head "$b" --state all --json number,state \
+        --jq '[.[] | select(.state == "OPEN") | "#\(.number)"] | join(", ")' </dev/null 2>/dev/null)"; then
+        echo "gh failed -- cannot check open PRs"
+        break
+      fi
       [ -z "$open" ] || echo "open PR $open has its branch $b as head"
     done < <(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)
   fi
@@ -689,11 +693,14 @@ for wt in "${worktrees[@]:-}"; do
       if [ -z "$branch" ]; then
         [ "$ahead" = "0" ] || reason="detached HEAD $ahead commit(s) ahead of origin/$base"
       elif [ "$HAVE_GH" = 1 ]; then
-        prs="$(cd "$main" && gh pr list --head "$branch" --state all \
+        # A failing gh (expired token, rate limit, no network) is not "no
+        # PRs": it cannot show there is no open one, and B1 below would then
+        # remove a pushed branch that is still in flight.
+        if ! prs="$(cd "$main" && gh pr list --head "$branch" --state all \
           --json number,state,headRefOid,baseRefName \
-          --jq '.[] | "\(.state) \(.number) \(.headRefOid) \(.baseRefName)"' 2>/dev/null || true)"
-        open_pr="$(awk '$1=="OPEN" {print; exit}' <<<"$prs")"
-        if [ -n "$open_pr" ]; then
+          --jq '.[] | "\(.state) \(.number) \(.headRefOid) \(.baseRefName)"' 2>/dev/null)"; then
+          reason="gh failed -- cannot check open PRs"
+        elif open_pr="$(awk '$1=="OPEN" {print; exit}' <<<"$prs")" && [ -n "$open_pr" ]; then
           reason="open PR #$(awk '{print $2}' <<<"$open_pr") still has this branch as head"
         elif [ "$ahead" != "0" ]; then
           # Merged into the default branch: one merged into a stacked or

@@ -43,11 +43,17 @@ mkdir -p "$FAKE"
 
 # gh: default branch, PRs by head branch, and PRs by commit, from $HTD_GH_STATE
 # ({"prs": [{number, state, headRefName, headRefOid, commits: [sha…],
-# baseRefName (default "main")}]}).
+# baseRefName (default "main")}]}). A call whose arguments match the glob
+# $HTD_GH_FAIL fails, as one with an expired token or no network would.
 cat >"$FAKE/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 state="${HTD_GH_STATE:?}"
+# shellcheck disable=SC2053 # the right-hand side is a glob on purpose
+if [ -n "${HTD_GH_FAIL:-}" ] && [[ "$*" == $HTD_GH_FAIL ]]; then
+  echo "fake gh: failing: $*" >&2
+  exit 1
+fi
 jqexpr=""
 args=()
 while [ $# -gt 0 ]; do
@@ -306,7 +312,13 @@ t_open_pr_kept() {
   local wt sha
   wt="$(mk_wt t1 r t1)"
   sha="$(commit_in "$wt" one)"
+  git -C "$wt" push -q origin t1
   pr 5 OPEN t1 "$sha"
+  # A gh that fails cannot show there is no open PR; being pushed does not
+  # make the branch removable then.
+  HTD_GH_FAIL='*' htd t1
+  present "$wt"
+  has "r: gh failed -- cannot check open PRs"
   htd t1
   present "$wt"
   has "open PR #5 still has this branch as head"
@@ -658,6 +670,9 @@ t_clone_holding_an_open_pr_branch_kept() {
   git -C "$cl" push -q origin feature
   pr 11 OPEN feature "$sha"
   pr 3 MERGED old-work 89abcdef0123456789abcdef0123456789abcdef
+  HTD_GH_FAIL='*' htd t1
+  present "$cl"
+  has "r-clone: standalone clone kept -- gh failed -- cannot check open PRs"
   htd t1
   present "$cl"
   has "open PR #11 has its branch feature as head"
