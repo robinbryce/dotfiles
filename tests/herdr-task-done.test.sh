@@ -399,27 +399,40 @@ t_uninitialised_submodules_removed() {
 # --- cases: gaps found closing out .worktrees-herdr on 2026-12-02 ---------------
 
 # "Pushed" means on a remote now, and a remote that is not just another local
-# copy. Each row pushes the branch somewhere that no longer counts.
+# copy. Each row pushes the branch somewhere that no longer counts. clone-*
+# rows hold the commit in a standalone clone instead.
 t_not_pushed_now_kept() {
   local row wt
   for row in deleted-on-origin deleted-on-second-remote local-path-remote local-path-origin \
-    origin-unreachable; do
+    origin-unreachable narrowed-fetch-refspec skip-fetch-all clone-unconfigured-remote; do
     new_case "$row"
     mk_repo r
-    wt="$(mk_wt t1 r t1)"
+    case "$row" in
+    clone-*) wt="$(mk_clone t1 r)" ;;
+    *) wt="$(mk_wt t1 r t1)" ;;
+    esac
     commit_in "$wt" one >/dev/null
     case "$row" in
-    deleted-on-origin)
+    deleted-on-origin | narrowed-fetch-refspec)
       # Deleted on the remote; the clone's origin/t1 is now a stale tracking ref.
       git -C "$wt" push -q origin t1
+      # A fetch refspec that maps main only: prune never looks at origin/t1.
+      [ "$row" = deleted-on-origin ] ||
+        git -C "$wt" config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'
       git -C "$C/origins/r.git" update-ref -d refs/heads/t1
       ;;
-    deleted-on-second-remote)
+    deleted-on-second-remote | skip-fetch-all)
       git init -q --bare "$C/origins/fork.git"
       git config --global "url.$C/origins/fork.git.insteadOf" "$(origin_url fork)"
       git -C "$wt" remote add fork "$(origin_url fork)"
       git -C "$wt" push -q fork t1
+      # fetch --all passes over this remote, so fork/t1 is never pruned.
+      [ "$row" != skip-fetch-all ] || git -C "$wt" config remote.fork.skipFetchAll true
       git -C "$C/origins/fork.git" update-ref -d refs/heads/t1
+      ;;
+    clone-unconfigured-remote)
+      # Left behind by a remote whose config was removed: nothing fetches it.
+      git -C "$wt" update-ref refs/remotes/old/main HEAD
       ;;
     local-path-remote)
       git init -q --bare "$C/copy.git"
@@ -438,8 +451,13 @@ t_not_pushed_now_kept() {
     esac
     htd t1
     present "$wt"
-    lacks "(pushed)"
-    has "no MERGED PR at this head"
+    case "$row" in
+    clone-*) has "r-clone: standalone clone kept -- commits on no remote ref" ;;
+    *)
+      lacks "(pushed)"
+      has "no MERGED PR at this head"
+      ;;
+    esac
     [ "$row" != origin-unreachable ] || has "(fetch failed, so remote branches were not checked)"
   done
 }
@@ -539,7 +557,8 @@ t_pristine_submodules_removed() {
 # clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
   local row wt sm
-  for row in stash local-branch deinit local-tag stale-tracking-ref clone-stash clone-orphaned-modules; do
+  for row in stash local-branch deinit local-tag stale-tracking-ref unconfigured-remote-ref \
+    clone-stash clone-orphaned-modules; do
     new_case "$row"
     mk_repo sub
     mk_repo r
@@ -569,13 +588,16 @@ t_submodule_holding_work_kept() {
         git -C "$wt" pull -q 2>/dev/null
       fi
       ;;
-    local-tag | stale-tracking-ref)
+    local-tag | stale-tracking-ref | unconfigured-remote-ref)
       commit_in "$sm" moved >/dev/null
       if [ "$row" = local-tag ]; then
         git -C "$sm" tag v-local
-      else
+      elif [ "$row" = stale-tracking-ref ]; then
         git -C "$sm" push -q origin HEAD:refs/heads/feat
         git -C "$C/origins/sub.git" update-ref -d refs/heads/feat
+      else
+        # Left behind by a remote whose config was removed: nothing fetches it.
+        git -C "$sm" update-ref refs/remotes/old/feat HEAD
       fi
       git -C "$wt" commit -qam "move sub"
       git -C "$wt" push -q origin t1

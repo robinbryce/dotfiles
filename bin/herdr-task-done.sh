@@ -55,8 +55,9 @@
 #
 # A worktree is ALSO removable when its HEAD is reachable from any pushed
 # remote branch (the content is on origin, whatever the branch is called; every
-# remote is fetched with --prune, so a branch deleted on GitHub no longer
-# counts, and a remote that is a local path never does), or
+# remote is fetched by name, its whole branch namespace with --prune, so a
+# branch deleted on GitHub no longer counts, and a remote that is a local path
+# never does), or
 # when an approval marker (.closeout.json, written by --approve) names its
 # exact HEAD. Neither overrides a dirty tree, an OPEN PR, or a live agent.
 #
@@ -490,6 +491,36 @@ dirty_summary() {
   echo "uncommitted changes: $(awk 'END {print NR}' <<<"$1") path(s), e.g. $(awk 'NR <= 3 {print substr($0, 4)}' <<<"$1" | paste -sd, - | sed 's/,/, /g')"
 }
 
+# Fetch every configured remote of a repo (named by the git options given:
+# -C <dir>, or --git-dir=<dir>) by name over its whole branch namespace, and
+# print a --remotes=<r>/* for each one that is not a local path: the only refs
+# that say what is pushed now. Fails when any fetch fails. `fetch --all
+# --prune` is not enough: it skips a remote set to skipFetchAll, and prunes
+# only the refs a narrowed fetch refspec maps, so a branch deleted upstream
+# lingers. A refs/remotes/<x>/ whose remote is no longer configured is never
+# fetched, so it is never trusted either (`--not --remotes` trusts them all).
+# Submodule repos are each fetched by submodules_pristine, never recursively.
+fetch_remotes() {
+  local key url r
+  while read -r key url; do
+    r="${key#remote.}"
+    r="${r%.url}"
+    git "$@" fetch --prune --quiet --no-recurse-submodules "$r" "+refs/heads/*:refs/remotes/$r/*" \
+      2>/dev/null || return 1
+    case "$url" in /* | .* | \~* | file:*) ;; *) echo "--remotes=$r/*" ;; esac
+  done < <(git "$@" config --get-regexp '^remote\..*\.url$' 2>/dev/null || true)
+}
+
+# True when the repo at git dir <gd> holds no commit -- branch, detached HEAD,
+# stash, tag or notes -- off the remote refs fetch_remotes trusts.
+gitdir_pushed() {
+  local trusted
+  local -a trust=()
+  trusted="$(fetch_remotes --git-dir="$1")" || return 1
+  [ -z "$trusted" ] || mapfile -t trust <<<"$trusted"
+  [ -z "$(git --git-dir="$1" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" ]
+}
+
 # True when deleting the submodule repos of <dir> loses nothing their remotes
 # hold. Removing the worktree with --force (or rm -rf of a clone) deletes every
 # git dir under <git dir>/modules whole -- initialised, uninitialised or
@@ -499,7 +530,7 @@ dirty_summary() {
 # with a clean tree. git's blanket refusal to remove a worktree whose git dir
 # holds submodule repos then protects nothing.
 submodules_pristine() {
-  local st mods m
+  local st mods m gd
   st="$(git -C "$1" submodule status --recursive 2>/dev/null)" || return 1
   if grep -q '^[+U]' <<<"$st"; then return 1; fi
   mods="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)/modules"
@@ -508,13 +539,16 @@ submodules_pristine() {
     while IFS= read -r m; do
       m="${m%/objects}"
       [ -f "$m/HEAD" ] || continue
-      git --git-dir="$m" fetch --all --prune --no-recurse-submodules --quiet 2>/dev/null || return 1
-      [ -z "$(git --git-dir="$m" rev-list --max-count=1 --all --not --remotes 2>/dev/null)" ] || return 1
+      gitdir_pushed "$m" || return 1
     done < <(find "$mods" -type d -name objects -prune)
   fi
-  # The same for any initialised submodule whose git dir is not under modules.
   [ -z "$(git -C "$1" submodule foreach --recursive --quiet \
-    'git status --porcelain --untracked-files=all --ignore-submodules=none; git rev-list --max-count=1 --all --not --remotes' 2>/dev/null)" ]
+    'git status --porcelain --untracked-files=all --ignore-submodules=none' 2>/dev/null)" ] || return 1
+  # The same for any initialised submodule whose git dir is not under modules.
+  while IFS= read -r gd; do
+    case "$gd" in "$mods"/*) continue ;; esac
+    gitdir_pushed "$gd" || return 1
+  done < <(git -C "$1" submodule foreach --recursive --quiet 'git rev-parse --absolute-git-dir' 2>/dev/null)
 }
 
 # Why the standalone clone <dir> cannot be deleted, one reason per line; empty
@@ -524,11 +558,13 @@ submodules_pristine() {
 # is lost even then -- reflog-only commits and ignored files -- is what
 # removing a worktree and deleting its branch loses too.
 clone_blockers() {
-  local c="$1" local_tags
-  if ! git -C "$c" fetch --all --prune --quiet 2>/dev/null; then
+  local c="$1" local_tags trusted
+  local -a trust=()
+  if ! trusted="$(fetch_remotes -C "$c")"; then
     echo "fetch failed -- cannot judge"
     return 0
   fi
+  [ -z "$trusted" ] || mapfile -t trust <<<"$trusted"
   local dirty
   dirty="$(git -C "$c" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null || true)"
   if [ -n "$dirty" ]; then
@@ -540,7 +576,7 @@ clone_blockers() {
   # --all is every local ref and HEAD: branches, a detached HEAD, the stash,
   # tags and notes. Reachability, not branch names, so a branch with no
   # upstream passes when its commits are on some remote branch.
-  if [ -n "$(git -C "$c" rev-list --max-count=1 --all --not --remotes 2>/dev/null)" ]; then
+  if [ -n "$(git -C "$c" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" ]; then
     echo "commits on no remote ref (a branch, the stash, a tag or notes)"
   fi
   local_tags="$(comm -23 <(git -C "$c" tag | sort) \
@@ -586,8 +622,8 @@ declare -a deferred=()
 # otherwise a dry run on a fully clean task reports the dir as kept while the
 # real run removes it.
 declare -A would_remove=()
-# Per checkout: "ok" once `git fetch --all --prune` has succeeded this run, "failed"
-# when it could not. B1 below trusts remote-tracking branches only after "ok".
+# Per checkout: "ok" once fetch_remotes has succeeded this run, "failed" when
+# it could not. B1 below trusts remote-tracking branches only after "ok".
 declare -A FETCHED=()
 
 for wt in "${worktrees[@]:-}"; do
@@ -676,11 +712,12 @@ for wt in "${worktrees[@]:-}"; do
   # has no branch to look up PRs for, so it is only removable when level with
   # the default branch.
   if [ -z "$reason" ]; then
-    # --prune: a branch deleted on GitHub otherwise lingers as origin/<b>, and
-    # B1 would call a worktree "pushed" whose only copy is about to go. --all:
-    # B1 looks at every remote, so every remote's branches must be current.
+    # Pruned: a branch deleted on GitHub otherwise lingers as origin/<b>, and
+    # B1 would call a worktree "pushed" whose only copy is about to go. Every
+    # remote, by name: B1 looks at every remote, so every remote's branches
+    # must be current, whatever its fetch refspec or skipFetchAll says.
     if [ -z "${FETCHED[$main]:-}" ]; then
-      if git -C "$main" fetch --all --prune --quiet 2>/dev/null; then
+      if fetch_remotes -C "$main" >/dev/null; then
         FETCHED[$main]=ok
       else
         FETCHED[$main]=failed
