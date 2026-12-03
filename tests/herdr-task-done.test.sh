@@ -593,20 +593,30 @@ t_refused_removal_keeps_going() {
   chmod -R u+w "$cl"
 }
 
+# Each row: what the branch did with its initialised submodule. One that
+# git-rm's it leaves the git dir under modules, its core.worktree naming the
+# deleted path; that must not stop the check.
 t_pristine_submodules_removed() {
-  new_case
-  mk_repo sub
-  mk_repo r
-  add_submodule r sub
-  local wt
-  wt="$(mk_wt t1 r t1)"
-  git -C "$wt" submodule update -q --init 2>/dev/null
-  htd t1 --dry-run
-  has "would remove worktree r"
-  has "submodules clean"
-  htd t1
-  rc_is 0
-  gone "$wt"
+  local row wt
+  for row in initialised dropped-by-branch; do
+    new_case "$row"
+    mk_repo sub
+    mk_repo r
+    add_submodule r sub
+    wt="$(mk_wt t1 r t1)"
+    git -C "$wt" submodule update -q --init 2>/dev/null
+    if [ "$row" = dropped-by-branch ]; then
+      git -C "$wt" rm -q lib/sub
+      git -C "$wt" commit -qm "drop sub"
+      git -C "$wt" push -q origin t1
+    fi
+    htd t1 --dry-run
+    has "would remove worktree r"
+    has "submodules clean"
+    htd t1
+    rc_is 0
+    gone "$wt"
+  done
 }
 
 # Removing the worktree (or deleting a clone) deletes its submodule git dirs
@@ -616,8 +626,8 @@ t_pristine_submodules_removed() {
 # clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
   local row wt sm s sha
-  for row in stash local-branch deinit deinit-named-objects local-tag stale-tracking-ref \
-    unconfigured-remote-ref unreadable-history clone-stash clone-orphaned-modules; do
+  for row in stash local-branch deinit deinit-named-objects branch-drops-submodule local-tag \
+    stale-tracking-ref unconfigured-remote-ref unreadable-history clone-stash clone-orphaned-modules; do
     new_case "$row"
     # Named lib/objects, its git dir is modules/lib/objects: an object store's name.
     s=sub
@@ -636,7 +646,8 @@ t_submodule_holding_work_kept() {
       echo wip >"$sm/wip"
       git -C "$sm" stash push -q -u -m wip
       ;;
-    local-branch | deinit | deinit-named-objects | unreadable-history | clone-orphaned-modules)
+    local-branch | deinit | deinit-named-objects | branch-drops-submodule | unreadable-history | \
+      clone-orphaned-modules)
       git -C "$sm" checkout -q -b local
       sha="$(commit_in "$sm" local)"
       if [ "$row" = unreadable-history ]; then
@@ -647,6 +658,13 @@ t_submodule_holding_work_kept() {
       git -C "$sm" checkout -q -
       case "$row" in
       local-branch | unreadable-history) ;;
+      branch-drops-submodule)
+        # git rm deletes the work tree; the git dir stays under modules,
+        # its core.worktree naming the deleted path.
+        git -C "$wt" rm -q "lib/$s"
+        git -C "$wt" commit -qm "drop $s"
+        git -C "$wt" push -q origin t1
+        ;;
       *) git -C "$wt" submodule deinit -q -f "lib/$s" ;;
       esac
       if [ "$row" = clone-orphaned-modules ]; then

@@ -509,27 +509,35 @@ dirty_summary() {
 # lingers. A refs/remotes/<x>/ whose remote is no longer configured is never
 # fetched, so it is never trusted either (`--not --remotes` trusts them all).
 # Submodule repos are each fetched by submodules_pristine, never recursively.
+# A config that cannot be read is not "no remotes": that fails too.
 fetch_remotes() {
-  local key url r
+  local key url r remotes rc=0
+  remotes="$(git "$@" config --get-regexp '^remote\..*\.url$' 2>/dev/null)" || rc=$?
+  # Exit 1 is "no remote configured"; anything else is git failing.
+  [ "$rc" = 0 ] || [ "$rc" = 1 ] || return 1
   while read -r key url; do
+    [ -n "$key" ] || continue
     r="${key#remote.}"
     r="${r%.url}"
     git "$@" fetch --prune --quiet --no-recurse-submodules "$r" "+refs/heads/*:refs/remotes/$r/*" \
       2>/dev/null || return 1
     case "$url" in /* | .* | \~* | file:*) ;; *) echo "--remotes=$r/*" ;; esac
-  done < <(git "$@" config --get-regexp '^remote\..*\.url$' 2>/dev/null || true)
+  done <<<"$remotes"
 }
 
 # True when the repo at git dir <gd> holds no commit -- branch, detached HEAD,
 # stash, tag or notes -- off the remote refs fetch_remotes trusts. A rev-list
 # that fails (a broken ref, a missing object) prints nothing, and that is not
-# "nothing unpushed": it fails too.
+# "nothing unpushed": it fails too. The work tree is named as the git dir
+# itself: a branch that git-rm's a submodule deletes its work tree but leaves
+# core.worktree naming it, and every git call then dies on the missing path.
 gitdir_pushed() {
   local trusted out
   local -a trust=()
-  trusted="$(fetch_remotes --git-dir="$1")" || return 1
+  trusted="$(fetch_remotes --git-dir="$1" --work-tree="$1")" || return 1
   [ -z "$trusted" ] || mapfile -t trust <<<"$trusted"
-  out="$(git --git-dir="$1" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" || return 1
+  out="$(git --git-dir="$1" --work-tree="$1" rev-list --max-count=1 --all \
+    --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" || return 1
   [ -z "$out" ]
 }
 
