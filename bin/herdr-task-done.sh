@@ -60,9 +60,10 @@
 # kept with every reason listed.
 #
 # A worktree that is the cwd of a live herdr agent is never removed under it
-# (that breaks the session), and the workspace is not closed while a live agent
-# remains in the container. Run from inside the container, those two steps are
-# deferred to a detached reaper instead of refused.
+# (that breaks the session), nor is the task dir while an agent sits at its
+# root, and the workspace is not closed while a live agent remains in the
+# container. Run from inside the container, those steps are deferred to a
+# detached reaper instead of refused.
 #
 # The task dir itself goes once every worktree has gone: the .envrc is deleted
 # only when it is exactly what herdr-task generated (a hand-edited one is kept
@@ -712,9 +713,19 @@ elif [ -d "$TASK_DIR" ]; then
       *) leftovers+=("$entry") ;;
       esac
     done
+    # An agent whose cwd is the task dir itself (a session started at the
+    # container root) would be left standing in a deleted directory.
+    root_agents="$(live_agents_under "$TASK_DIR")"
     if [ ${#leftovers[@]} -gt 0 ]; then
       note "task dir kept -- holds files herdr-task did not create:"
       for l in "${leftovers[@]}"; do echo "    $l" >&2; done
+    elif [ -n "$root_agents" ] && [ "$FORCE" != 1 ]; then
+      if [ "$INSIDE" = 1 ]; then
+        deferred+=("$TASK_DIR")
+        note "task dir deferred to the reaper -- this session has its cwd in it"
+      else
+        note "task dir kept -- agent(s) have their cwd in it: $(agents_oneline "$root_agents")"
+      fi
     elif [ "$DRY" = 1 ]; then
       note "would remove task dir $TASK_DIR"
       TASK_DIR_GONE=1

@@ -527,6 +527,32 @@ t_clone_of_a_local_path_kept() {
   has "a remote is a local path"
 }
 
+t_task_dir_kept_under_an_agent_at_its_root() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  ws w1 t1
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1" idle
+  htd t1
+  rc_is 0
+  gone "$wt"
+  present "$ROOT/.worktrees-herdr/t1"
+  has "task dir kept -- agent(s) have their cwd in it"
+  not_closed w1
+  ! grep -qF -- "mark --stream t1" "$HTD_WIF_LOG" || fail "wif stream closed under a live agent"
+}
+
+t_inside_run_at_the_root_defers_the_task_dir() {
+  new_case
+  mk_repo r
+  mk_wt t1 r t1 >/dev/null
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1" working
+  htd_in "$ROOT/.worktrees-herdr/t1" t1 --dry-run
+  rc_is 0
+  has "would defer t1 to a detached reaper"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
