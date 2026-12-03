@@ -483,6 +483,9 @@ default_branch() {
 }
 
 # "uncommitted changes: N path(s), e.g. a, b, c" from `git status --porcelain`.
+# Every dirty check below passes --untracked-files=all --ignore-submodules=none:
+# porcelain otherwise follows status.showUntrackedFiles and the submodule
+# ignore settings, and a repo set to hide untracked files reads as clean.
 dirty_summary() {
   echo "uncommitted changes: $(awk 'END {print NR}' <<<"$1") path(s), e.g. $(awk 'NR <= 3 {print substr($0, 4)}' <<<"$1" | paste -sd, - | sed 's/,/, /g')"
 }
@@ -511,7 +514,7 @@ submodules_pristine() {
   fi
   # The same for any initialised submodule whose git dir is not under modules.
   [ -z "$(git -C "$1" submodule foreach --recursive --quiet \
-    'git status --porcelain; git rev-list --max-count=1 --all --not --remotes' 2>/dev/null)" ]
+    'git status --porcelain --untracked-files=all --ignore-submodules=none; git rev-list --max-count=1 --all --not --remotes' 2>/dev/null)" ]
 }
 
 # Why the standalone clone <dir> cannot be deleted, one reason per line; empty
@@ -527,7 +530,7 @@ clone_blockers() {
     return 0
   fi
   local dirty
-  dirty="$(git -C "$c" status --porcelain 2>/dev/null || true)"
+  dirty="$(git -C "$c" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null || true)"
   if [ -n "$dirty" ]; then
     dirty_summary "$dirty"
   fi
@@ -656,7 +659,7 @@ for wt in "${worktrees[@]:-}"; do
   reason=""
 
   # 1. uncommitted work, named: an untracked plan dir is often the only copy.
-  dirty="$(git -C "$wt" status --porcelain 2>/dev/null || true)"
+  dirty="$(git -C "$wt" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null || true)"
   if [ -n "$dirty" ]; then
     reason="$(dirty_summary "$dirty")"
   fi

@@ -280,15 +280,24 @@ t_dry_run_changes_nothing() {
   not_closed w1
 }
 
+# An untracked file is uncommitted work, whatever status config would hide
+# it. Each row: what holds the file, and whether status hides untracked files.
 t_dirty_worktree_kept() {
-  new_case
-  mk_repo r
-  local wt
-  wt="$(mk_wt t1 r t1)"
-  echo x >"$wt/scratch"
-  htd t1
-  present "$wt"
-  has "r: uncommitted changes: 1 path(s), e.g. scratch"
+  local row wt
+  for row in worktree worktree-untracked-hidden clone-untracked-hidden; do
+    new_case "$row"
+    mk_repo r
+    case "$row" in
+    clone-*) wt="$(mk_clone t1 r r)" ;;
+    *) wt="$(mk_wt t1 r t1)" ;;
+    esac
+    [ "$row" = worktree ] || git -C "$wt" config status.showUntrackedFiles no
+    echo x >"$wt/scratch"
+    htd t1
+    present "$wt/scratch"
+    has "r: "
+    has "uncommitted changes: 1 path(s), e.g. scratch"
+  done
 }
 
 t_open_pr_kept() {
