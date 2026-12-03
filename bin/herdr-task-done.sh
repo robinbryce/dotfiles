@@ -47,7 +47,8 @@
 #   Anything else is reported and left alone.
 #
 # A worktree is ALSO removable when its HEAD is reachable from any pushed
-# remote branch (the content is on origin, whatever the branch is called), or
+# remote branch (the content is on origin, whatever the branch is called; the
+# fetch prunes, so a branch deleted on GitHub no longer counts), or
 # when an approval marker (.closeout.json, written by --approve) names its
 # exact HEAD. Neither overrides a dirty tree, an OPEN PR, or a live agent.
 #
@@ -324,6 +325,9 @@ declare -a deferred=()
 # otherwise a dry run on a fully clean task reports the dir as kept while the
 # real run removes it.
 declare -A would_remove=()
+# Per checkout: "ok" once `git fetch --prune` has succeeded this run, "failed"
+# when it could not. B1 below trusts remote-tracking branches only after "ok".
+declare -A FETCHED=()
 
 for wt in "${worktrees[@]:-}"; do
   [ -n "$wt" ] || continue
@@ -358,7 +362,15 @@ for wt in "${worktrees[@]:-}"; do
   # has no branch to look up PRs for, so it is only removable when level with
   # the default branch.
   if [ -z "$reason" ]; then
-    git -C "$main" fetch origin --quiet 2>/dev/null || true
+    # --prune: a branch deleted on GitHub otherwise lingers as origin/<b>, and
+    # B1 would call a worktree "pushed" whose only copy is about to go.
+    if [ -z "${FETCHED[$main]:-}" ]; then
+      if git -C "$main" fetch --prune origin --quiet 2>/dev/null; then
+        FETCHED[$main]=ok
+      else
+        FETCHED[$main]=failed
+      fi
+    fi
     base="$(default_branch "$main")"
     if ! git -C "$main" rev-parse --verify --quiet "origin/$base" >/dev/null; then
       # Without the base there is no way to measure "ahead"; a silent 0 here
@@ -391,8 +403,13 @@ for wt in "${worktrees[@]:-}"; do
       esac
       if [ "$unmerged" = 1 ]; then
         # B1: on origin under ANY branch name -> the content is not only here.
-        on_remote="$(git -C "$main" branch -r --contains "$head_sha" 2>/dev/null |
-          awk '$1 !~ /HEAD/ {print $1; exit}' || true)"
+        on_remote=""
+        if [ "${FETCHED[$main]:-}" = ok ]; then
+          on_remote="$(git -C "$main" branch -r --contains "$head_sha" 2>/dev/null |
+            awk '$1 !~ /HEAD/ {print $1; exit}' || true)"
+        else
+          reason="$reason (fetch failed, so remote branches were not checked)"
+        fi
         if [ -n "$on_remote" ]; then
           note "$name: $reason -- but HEAD is on $on_remote (pushed); removable"
           reason=""

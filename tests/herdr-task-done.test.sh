@@ -344,6 +344,23 @@ t_uninitialised_submodules_removed() {
   gone "$wt"
 }
 
+# --- cases: gaps found closing out .worktrees-herdr on 2026-12-02 ---------------
+
+t_branch_deleted_on_github_is_not_pushed() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  commit_in "$wt" one >/dev/null
+  git -C "$wt" push -q origin t1
+  # Deleted on the remote; the clone's origin/t1 is now a stale tracking ref.
+  git -C "$C/origins/r.git" update-ref -d refs/heads/t1
+  htd t1
+  present "$wt"
+  lacks "(pushed)"
+  has "no MERGED PR at this head"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
