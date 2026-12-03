@@ -243,14 +243,17 @@ resolve_session() {
 }
 if command -v herdr >/dev/null 2>&1; then resolve_session || true; fi
 
-# Live agents whose cwd is under <dir>: "name<TAB>cwd" per line. Empty when the
-# session is unreachable (then nothing can be known, and nothing is assumed).
+# Live agents whose cwd is under <dir>: "<pane> (<status>, <title>)<TAB>cwd"
+# per line -- the pane id is what you close to let a kept worktree go (agents
+# carry no name). Empty when the session is unreachable (then nothing can be
+# known, and nothing is assumed).
 live_agents_under() {
   [ "$HERDR_OK" = 1 ] || return 0
   command -v jq >/dev/null 2>&1 || return 0
   herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null |
     jq -r --arg d "$1" '.result.agents[]? | select(((.cwd // "") == $d) or ((.cwd // "") | startswith($d + "/")))
-      | "\(.name // .agent_id // "-")\t\(.cwd)"' 2>/dev/null || true
+      | "\(.pane_id // "-") (\(.agent_status // "?")\((.terminal_title_stripped // "")[0:40]
+          | if . == "" then "" else ", " + . end))\t\(.cwd)"' 2>/dev/null || true
 }
 
 agents_oneline() { tr '\t' ' ' <<<"$1" | paste -sd ';' - ; }
@@ -355,6 +358,11 @@ default_branch() {
   fi
 }
 
+# "uncommitted changes: N path(s), e.g. a, b, c" from `git status --porcelain`.
+dirty_summary() {
+  echo "uncommitted changes: $(awk 'END {print NR}' <<<"$1") path(s), e.g. $(awk 'NR <= 3 {print substr($0, 4)}' <<<"$1" | paste -sd, - | sed 's/,/, /g')"
+}
+
 # True when every initialised submodule of <dir> sits at the commit the
 # superproject records, with a clean tree, no stash, and that commit on one of
 # the submodule's remote branches or tags. Its content is then reproducible
@@ -383,8 +391,10 @@ clone_blockers() {
     echo "fetch failed -- cannot judge"
     return 0
   fi
-  if [ -n "$(git -C "$c" status --porcelain 2>/dev/null)" ]; then
-    echo "uncommitted changes"
+  local dirty
+  dirty="$(git -C "$c" status --porcelain 2>/dev/null || true)"
+  if [ -n "$dirty" ]; then
+    dirty_summary "$dirty"
   fi
   if [ "$(git -C "$c" worktree list --porcelain | grep -c '^worktree ')" != 1 ]; then
     echo "has linked worktrees of its own"
@@ -489,9 +499,10 @@ for wt in "${worktrees[@]:-}"; do
   branch="$(git -C "$wt" branch --show-current 2>/dev/null || true)"
   reason=""
 
-  # 1. uncommitted work
-  if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
-    reason="uncommitted changes"
+  # 1. uncommitted work, named: an untracked plan dir is often the only copy.
+  dirty="$(git -C "$wt" status --porcelain 2>/dev/null || true)"
+  if [ -n "$dirty" ]; then
+    reason="$(dirty_summary "$dirty")"
   fi
 
   # 2/3. pull-request state, and whether anything is unmerged. A detached HEAD
@@ -618,7 +629,9 @@ for wt in "${worktrees[@]:-}"; do
   [ "$sub_force" = 1 ] && note "$name: submodules clean at their recorded commits -- removing with --force past git's submodule refusal"
 
   if [ "$DRY" = 1 ]; then
-    if [ "$KEEP_BRANCHES" = 1 ]; then
+    if [ -z "$branch" ]; then
+      note "would remove worktree $name (detached HEAD; no branch to delete)"
+    elif [ "$KEEP_BRANCHES" = 1 ]; then
       note "would remove worktree $name (branch '$branch' kept)"
     else
       note "would remove worktree $name and delete branch '$branch'"

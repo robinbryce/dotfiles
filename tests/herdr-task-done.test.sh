@@ -249,13 +249,17 @@ t_level_worktree_closes_everything() {
 t_dry_run_changes_nothing() {
   new_case
   mk_repo r
-  local wt
+  local wt detached
   wt="$(mk_wt t1 r t1)"
+  detached="$(mk_wt t1 r t1-detached d)"
+  git -C "$detached" checkout -q --detach
   ws w1 t1
   htd t1 --dry-run
   rc_is 0
   present "$wt"
-  has "would remove worktree r"
+  present "$detached"
+  has "would remove worktree r and delete branch 't1'"
+  has "would remove worktree d (detached HEAD; no branch to delete)"
   not_closed w1
 }
 
@@ -267,7 +271,7 @@ t_dirty_worktree_kept() {
   echo x >"$wt/scratch"
   htd t1
   present "$wt"
-  has "r: uncommitted changes"
+  has "r: uncommitted changes: 1 path(s), e.g. scratch"
 }
 
 t_open_pr_kept() {
@@ -326,7 +330,7 @@ t_live_agent_worktree_kept() {
   pane w1 w1:p2 "$wt" idle
   htd t1
   present "$wt"
-  has "live agent in this worktree"
+  has "live agent in this worktree: w1:p2 (idle, test agent)"
   not_closed w1
 }
 
