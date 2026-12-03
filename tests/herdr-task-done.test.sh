@@ -539,7 +539,7 @@ t_pristine_submodules_removed() {
 # clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
   local row wt sm
-  for row in stash local-branch deinit local-tag stale-tracking-ref clone-orphaned-modules; do
+  for row in stash local-branch deinit local-tag stale-tracking-ref clone-stash clone-orphaned-modules; do
     new_case "$row"
     mk_repo sub
     mk_repo r
@@ -551,7 +551,7 @@ t_submodule_holding_work_kept() {
     sm="$wt/lib/sub"
     git -C "$wt" submodule update -q --init 2>/dev/null
     case "$row" in
-    stash)
+    stash | clone-stash)
       echo wip >"$sm/wip"
       git -C "$sm" stash push -q -u -m wip
       ;;
@@ -636,6 +636,23 @@ t_clone_with_stash_kept() {
   htd t1
   present "$cl"
   has "commits on no remote ref"
+}
+
+t_clone_with_live_agent_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  ws w1 t1
+  pane w1 w1:p2 "$cl" idle
+  # An unreadable agent list cannot show that no agent is working there.
+  HTD_HERDR_FAIL='agent list' htd t1
+  present "$cl"
+  has "r-clone: standalone clone kept -- cannot read the herdr agent list"
+  htd t1
+  present "$cl"
+  has "r-clone: standalone clone kept -- live agent in this clone: w1:p2 (idle, test agent)"
+  not_closed w1
 }
 
 t_clone_with_local_tag_kept() {
