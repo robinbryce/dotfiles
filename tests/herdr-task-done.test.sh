@@ -586,6 +586,22 @@ t_starred_and_renamed_workspaces_closed() {
   not_closed w3
 }
 
+t_workspace_kept_while_a_worktree_is_kept() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  echo x >"$wt/scratch"
+  ws w1 t1
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+  htd t1
+  not_closed w1
+  has "workspace kept -- 1 kept item(s) in the task dir"
+  htd t1 --close-workspace
+  present "$wt"
+  closed w1
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then

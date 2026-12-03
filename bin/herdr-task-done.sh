@@ -98,6 +98,8 @@ Options:
   --force           remove even when a repo is reported unsafe (implies branch -D)
   --keep-branches   remove worktrees but leave every branch in place
   --keep-workspace  leave the herdr workspace open
+  --close-workspace close the workspace even though worktrees or clones were
+                    kept (by default it stays open while anything is kept)
   --workspace-only  skip worktrees and the task dir; only close the workspace
                     (used by herdr-task-force-clean after it has done the rest)
   --approve <text>  record an approval marker for every worktree kept only for
@@ -116,6 +118,7 @@ DRY=0
 FORCE=0
 KEEP_BRANCHES=0
 KEEP_WORKSPACE=0
+CLOSE_WORKSPACE=0
 WORKSPACE_ONLY=0
 APPROVE=""
 NO_WIF=0
@@ -137,6 +140,7 @@ while [ $# -gt 0 ]; do
   --force) FORCE=1 && shift ;;
   --keep-branches) KEEP_BRANCHES=1 && shift ;;
   --keep-workspace) KEEP_WORKSPACE=1 && shift ;;
+  --close-workspace) CLOSE_WORKSPACE=1 && shift ;;
   --workspace-only) WORKSPACE_ONLY=1 && shift ;;
   --approve)
     APPROVE="${2:?--approve needs the evidence text}"
@@ -773,6 +777,9 @@ elif [ ${#deferred[@]} -gt 0 ]; then
   note "workspace kept for now -- closed by the reaper once this session has left"
 elif [ -n "$live_all" ] && [ "$FORCE" != 1 ]; then
   note "workspace kept -- live agent(s) in the container: $(agents_oneline "$live_all")"
+elif [ "$kept" -gt 0 ] && [ "$CLOSE_WORKSPACE" != 1 ]; then
+  # Something is still here to finish or decide on; its tabs are the way in.
+  note "workspace kept -- $kept kept item(s) in the task dir (--close-workspace to close it anyway)"
 elif [ "$HERDR_OK" != 1 ]; then
   echo "  herdr --session <name> workspace list | jq -r '.result.workspaces[] | select(.label==\"$TASK\" or .label==\"*$TASK\") | .workspace_id' | xargs -r herdr --session <name> workspace close" >&2
 elif ! command -v jq >/dev/null 2>&1; then
@@ -829,6 +836,7 @@ if [ ${#deferred[@]} -gt 0 ] && [ "$DRY" != 1 ]; then
   reap_args=("$TASK" --root "$ROOT" --reap --wait "$WAIT")
   [ "$KEEP_BRANCHES" = 1 ] && reap_args+=(--keep-branches)
   [ "$KEEP_WORKSPACE" = 1 ] && reap_args+=(--keep-workspace)
+  [ "$CLOSE_WORKSPACE" = 1 ] && reap_args+=(--close-workspace)
   [ "$NO_WIF" = 1 ] && reap_args+=(--no-wif)
   echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) reaper spawned by pid $$ (cwd was $cwd_phys)" >>"$log"
   # Detach properly. A plain `( nohup … & )` leaves the forked subshell alive
