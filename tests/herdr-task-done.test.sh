@@ -802,17 +802,18 @@ t_all_skips_listed_tasks_and_workspaces() {
   local t
   for t in a b c d; do mk_wt "$t" r "$t" >/dev/null; done
   # A workspace named in --except protects every container it has a pane in.
-  ws w9 "*code"
+  # Its label may hold a space; the space after a comma is not part of it.
+  ws w9 "*the code"
   pane w9 w9:p1 "$ROOT/r"
   pane w9 w9:p2 "$ROOT/.worktrees-herdr/c" idle
-  htd --all --except "b,code" --dry-run
+  htd --all --except "b, the code" --dry-run
   rc_is 0
   has "=== a"
   has "=== d"
   has "skip b (--except)"
   has "skip c (--except)"
   present "$ROOT/.worktrees-herdr/a/r"
-  htd --all --except "b,code"
+  htd --all --except "b, the code"
   rc_is 0
   gone "$ROOT/.worktrees-herdr/a"
   gone "$ROOT/.worktrees-herdr/d"
@@ -836,6 +837,17 @@ t_all_refuses_per_task_flags() {
   HTD_HERDR_FAIL='*' htd --all --except code
   rc_is 1
   has "--all needs a reachable herdr session"
+  # An --except that cannot be resolved protects nothing it names.
+  ws w9 code
+  HTD_HERDR_FAIL='workspace list' htd --all --except code
+  rc_is 1
+  has "--except: cannot read the herdr workspace list"
+  HTD_HERDR_FAIL='pane list' htd --all --except code
+  rc_is 1
+  has "--except: cannot read the herdr pane list"
+  htd --all --except a,nosuch
+  rc_is 1
+  has "--except: 'nosuch' names no container"
   present "$ROOT/.worktrees-herdr/a/r"
 }
 

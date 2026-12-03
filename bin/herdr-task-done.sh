@@ -112,7 +112,7 @@ Options:
                     reachable herdr session)
   --except <list>   with --all: comma-separated task names or workspace labels
                     to leave alone; a workspace protects every container it
-                    has a pane in
+                    has a pane in; an item that names neither stops the sweep
   --workspace-only  skip worktrees and the task dir; only close the workspace
                     (used by herdr-task-force-clean after it has done the rest)
   --approve <text>  record an approval marker for every worktree kept only for
@@ -288,24 +288,42 @@ panes_outside() {
 
 # Containers --except protects, one per line: each listed name (a leading `*`
 # ignored), and every container in which a workspace so labelled has a pane --
-# naming a workspace means "leave alone whatever it is working in".
+# naming a workspace means "leave alone whatever it is working in". Dies when
+# a herdr list cannot be read, or an item names no container and no
+# workspace: either way the sweep would go on to remove what the caller
+# meant to protect.
 excepted_tasks() {
-  local -a items=()
-  local i labels ids
+  local -a items=() names=()
+  local i n wsj pj labels ids
   IFS=',' read -r -a items <<<"$EXCEPT"
   for i in "${items[@]}"; do
-    i="${i// /}"
-    [ -z "$i" ] || echo "${i#\*}"
+    # Trim the ends only: a workspace label may hold spaces.
+    i="${i#"${i%%[![:space:]]*}"}"
+    i="${i%"${i##*[![:space:]]}"}"
+    i="${i#\*}"
+    [ -z "$i" ] || names+=("$i")
   done
-  [ "$HERDR_OK" = 1 ] && command -v jq >/dev/null 2>&1 || return 0
-  labels="$(for i in "${items[@]}"; do i="${i// /}"; [ -z "$i" ] || echo "${i#\*}"; done | jq -R . | jq -sc .)"
-  ids="$(herdr "${HERDR_ARGS[@]}" workspace list 2>/dev/null |
-    jq -c --argjson l "$labels" '[.result.workspaces[]?
-      | select((.label // "" | ltrimstr("*")) as $x | any($l[]; . == $x)) | .workspace_id]' || echo '[]')"
-  herdr "${HERDR_ARGS[@]}" pane list 2>/dev/null |
-    jq -r --argjson ids "$ids" --arg r "$ROOT/.worktrees-herdr/" '.result.panes[]?
-      | select(.workspace_id as $w | any($ids[]; . == $w)) | (.cwd // "") | select(startswith($r))
-      | ltrimstr($r) | split("/")[0]' || true
+  [ ${#names[@]} -gt 0 ] || return 0
+  if ! wsj="$(herdr "${HERDR_ARGS[@]}" workspace list 2>/dev/null)" ||
+    ! jq -e '.result.workspaces | arrays' <<<"$wsj" >/dev/null 2>&1; then
+    die "--except: cannot read the herdr workspace list"
+  fi
+  if ! pj="$(herdr "${HERDR_ARGS[@]}" pane list 2>/dev/null)" ||
+    ! jq -e '.result.panes | arrays' <<<"$pj" >/dev/null 2>&1; then
+    die "--except: cannot read the herdr pane list"
+  fi
+  for n in "${names[@]}"; do
+    if [[ "$n" != */* ]] && [ -d "$ROOT/.worktrees-herdr/$n" ]; then continue; fi
+    jq -e --arg n "$n" 'any(.result.workspaces[]; (.label // "" | ltrimstr("*")) == $n)' <<<"$wsj" >/dev/null ||
+      die "--except: '$n' names no container under $ROOT/.worktrees-herdr and no herdr workspace"
+  done
+  printf '%s\n' "${names[@]}"
+  labels="$(printf '%s\n' "${names[@]}" | jq -R . | jq -sc .)"
+  ids="$(jq -c --argjson l "$labels" '[.result.workspaces[]
+    | select((.label // "" | ltrimstr("*")) as $x | any($l[]; . == $x)) | .workspace_id]' <<<"$wsj")"
+  jq -r --argjson ids "$ids" --arg r "$ROOT/.worktrees-herdr/" '.result.panes[]
+    | select(.workspace_id as $w | any($ids[]; . == $w)) | (.cwd // "") | select(startswith($r))
+    | ltrimstr($r) | split("/")[0]' <<<"$pj"
 }
 
 if [ "$ALL" = 1 ]; then
@@ -326,7 +344,7 @@ if [ "$ALL" = 1 ]; then
   [ "$KEEP_WORKSPACE" = 1 ] && pass+=(--keep-workspace)
   [ "$CLOSE_WORKSPACE" = 1 ] && pass+=(--close-workspace)
   [ "$NO_WIF" = 1 ] && pass+=(--no-wif)
-  except_tasks="$(excepted_tasks)"
+  except_tasks="$(excepted_tasks)" || exit 1
   summary=()
   failed=0
   for d in "$ROOT/.worktrees-herdr"/*/; do

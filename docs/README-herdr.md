@@ -589,7 +589,10 @@ included, since that pane is another task's work.
 invocation each, then prints a summary line per task. `--except` takes task
 names or workspace labels; a workspace protects every container it has a pane
 in, so `--except code` spares a container the `code` workspace has a session
-standing in. `--all` refuses `--force` and `--approve`, which belong to one
+standing in. An item that names no container and no workspace, or a herdr
+workspace or pane list that cannot be read, stops the sweep before it starts:
+either would leave unprotected what the caller named. `--all` refuses
+`--force` and `--approve`, which belong to one
 task, and refuses to run without a reachable herdr session: no container's
 live agents would be visible and no `--except` label would resolve.
 
