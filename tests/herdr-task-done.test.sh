@@ -330,13 +330,18 @@ t_live_agent_worktree_kept() {
   not_closed w1
 }
 
+# <repo> <sub>: repo r gains submodule sub at lib/sub, pushed to main.
+add_submodule() {
+  git -C "$ROOT/$1" submodule add -q "$(origin_url "$2")" "lib/$2" 2>/dev/null
+  git -C "$ROOT/$1" commit -qm "add $2"
+  git -C "$ROOT/$1" push -q origin main
+}
+
 t_uninitialised_submodules_removed() {
   new_case
   mk_repo sub
   mk_repo r
-  git -C "$ROOT/r" submodule add -q "$(origin_url sub)" lib/sub 2>/dev/null
-  git -C "$ROOT/r" commit -qm "add sub"
-  git -C "$ROOT/r" push -q origin main
+  add_submodule r sub
   local wt
   wt="$(mk_wt t1 r t1)"
   htd t1
@@ -409,6 +414,37 @@ t_refused_removal_keeps_going() {
   present "$a"
   gone "$b"
   has "a: git refused to remove it"
+}
+
+t_pristine_submodules_removed() {
+  new_case
+  mk_repo sub
+  mk_repo r
+  add_submodule r sub
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  git -C "$wt" submodule update -q --init 2>/dev/null
+  htd t1 --dry-run
+  has "would remove worktree r"
+  has "submodules clean"
+  htd t1
+  rc_is 0
+  gone "$wt"
+}
+
+t_submodule_with_stash_kept() {
+  new_case
+  mk_repo sub
+  mk_repo r
+  add_submodule r sub
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  git -C "$wt" submodule update -q --init 2>/dev/null
+  echo wip >"$wt/lib/sub/wip"
+  git -C "$wt/lib/sub" stash push -q -u -m wip
+  htd t1
+  present "$wt"
+  has "r: submodules not clean at their recorded commits"
 }
 
 # --- runner --------------------------------------------------------------------

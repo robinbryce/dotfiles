@@ -317,6 +317,22 @@ default_branch() {
   fi
 }
 
+# True when every initialised submodule of <dir> sits at the commit the
+# superproject records, with a clean tree, no stash, and that commit on one of
+# the submodule's remote branches or tags. Its content is then reproducible
+# from the submodule's remote, so git's blanket refusal to remove a worktree
+# whose git dir holds submodule repos protects nothing.
+submodules_pristine() {
+  local st
+  st="$(git -C "$1" submodule status --recursive 2>/dev/null)" || return 1
+  if grep -q '^[+U]' <<<"$st"; then return 1; fi
+  # shellcheck disable=SC2016 # $sm_path is expanded by foreach's own shell
+  [ -z "$(git -C "$1" submodule foreach --recursive --quiet \
+    'git status --porcelain; git stash list
+     { git branch -r --contains HEAD; git tag --contains HEAD; } | grep . >/dev/null ||
+       echo "$sm_path: on no remote ref"' 2>/dev/null)" ]
+}
+
 kept=0
 removed=0
 declare -a KEPT_REASONS=()
@@ -441,6 +457,19 @@ for wt in "${worktrees[@]:-}"; do
     fi
   fi
 
+  # git refuses to remove a worktree whose git dir holds submodule repos,
+  # clean or not ("working trees containing submodules cannot be moved or
+  # removed"). When they are pristine, --force is the only way past that
+  # refusal, and it is used for nothing else.
+  sub_force=0
+  if [ -z "$reason" ] && [ -d "$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)/modules" ]; then
+    if submodules_pristine "$wt"; then
+      sub_force=1
+    else
+      reason="submodules not clean at their recorded commits"
+    fi
+  fi
+
   # B2: a live agent is working in this worktree. From inside the container
   # that is (at least) us: defer to the reaper. From outside: keep, and say who.
   live="$(live_agents_under "$wt_phys")"
@@ -467,6 +496,8 @@ for wt in "${worktrees[@]:-}"; do
   fi
   [ -n "$reason" ] && note "$name: $reason -- removing anyway (--force)"
 
+  [ "$sub_force" = 1 ] && note "$name: submodules clean at their recorded commits -- removing with --force past git's submodule refusal"
+
   if [ "$DRY" = 1 ]; then
     if [ "$KEEP_BRANCHES" = 1 ]; then
       note "would remove worktree $name (branch '$branch' kept)"
@@ -482,7 +513,7 @@ for wt in "${worktrees[@]:-}"; do
   # well (0 is a non-empty string), so every removal used to bypass git's own
   # dirty check.
   remove_flags=()
-  [ "$FORCE" = 1 ] && remove_flags+=(--force)
+  if [ "$FORCE" = 1 ] || [ "$sub_force" = 1 ]; then remove_flags+=(--force); fi
   # A refusal (locked, or anything git still objects to) keeps this one and
   # moves on: dying here left every later worktree, the task dir and the
   # workspace untouched.
