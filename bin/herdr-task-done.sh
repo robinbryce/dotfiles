@@ -43,7 +43,8 @@
 #     * the worktree is clean, AND
 #     * no OPEN pull request has it as head, AND
 #     * either it is level with the default branch, or its head is exactly the
-#       headRefOid of a MERGED pull request.
+#       headRefOid of a MERGED pull request, or GitHub lists its HEAD in a
+#       MERGED pull request under any branch name (at or below that PR's head).
 #   Anything else is reported and left alone.
 #
 # A worktree is ALSO removable when its HEAD is reachable from any pushed
@@ -401,6 +402,21 @@ for wt in "${worktrees[@]:-}"; do
       case "$reason" in
       *"commit(s) ahead of origin/"*) unmerged=1 ;;
       esac
+      if [ "$unmerged" = 1 ] && [ "$HAVE_GH" = 1 ]; then
+        # The PR may carry another branch name: a worktree cut from a checkout
+        # sitting on that branch, or a renamed PR branch. GitHub's commit-to-PR
+        # index finds it, squash merges and deleted branches included. Only a
+        # MERGED PR lifts the reason; an open one is still in flight.
+        merged_pr="$( (cd "$main" && gh api "repos/{owner}/{repo}/commits/$head_sha/pulls" 2>/dev/null) |
+          jq -r --arg h "$head_sha" 'map(select(.merged_at != null)) | first // empty
+            | "#\(.number) (\(if .head.sha == $h then "at its head" else "HEAD inside it" end))"' \
+            2>/dev/null || true)"
+        if [ -n "$merged_pr" ]; then
+          note "$name: $reason -- but merged PR $merged_pr; removable"
+          reason=""
+          unmerged=0
+        fi
+      fi
       if [ "$unmerged" = 1 ]; then
         # B1: on origin under ANY branch name -> the content is not only here.
         on_remote=""

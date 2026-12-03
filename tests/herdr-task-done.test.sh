@@ -361,6 +361,42 @@ t_branch_deleted_on_github_is_not_pushed() {
   has "no MERGED PR at this head"
 }
 
+t_merged_under_another_branch_name_removed() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r local-name)"
+  sha="$(commit_in "$wt" one)"
+  pr 7 MERGED their-name "$sha"
+  htd t1
+  gone "$wt"
+  has "merged PR #7 (at its head)"
+}
+
+t_inside_a_merged_pr_removed() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  pr 8 MERGED other 0123456789abcdef0123456789abcdef01234567 "$sha"
+  htd t1
+  gone "$wt"
+  has "merged PR #8 (HEAD inside it)"
+}
+
+t_open_pr_under_another_name_does_not_lift() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  pr 9 OPEN other "$sha"
+  htd t1
+  present "$wt"
+  has "no MERGED PR at this head"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
