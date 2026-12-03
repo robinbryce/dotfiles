@@ -411,6 +411,10 @@ t_live_agent_worktree_kept() {
   HTD_SESSION='' HTD_HERDR_SESSIONS='test other' htd t1
   present "$wt"
   has "r: cannot read the herdr agent list"
+  # Nor one whose session cannot be found because the session list fails.
+  HTD_SESSION='' HTD_HERDR_FAIL='session list' htd t1
+  present "$wt"
+  has "r: cannot read the herdr agent list"
   # Nor one with no jq to read it. The fake gh needs jq too, so gh goes.
   PATH="$(path_without jq gh)" htd t1
   present "$wt"

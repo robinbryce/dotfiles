@@ -74,7 +74,8 @@
 # container. Run from inside the container, those steps are deferred to a
 # detached reaper instead of refused. An agent list that cannot be read keeps
 # all three: it cannot show there is no agent. Several herdr sessions with
-# none chosen, or no jq to parse the list, count as unreadable.
+# none chosen, a session list that cannot be read, or no jq to parse the
+# list, count as unreadable.
 #
 # The task dir itself goes once every worktree has gone: the .envrc is deleted
 # only when it is exactly what herdr-task generated (a hand-edited one is kept
@@ -219,16 +220,21 @@ ROOT="$(cd "$ROOT" && pwd -P)"
 # More than one is a genuine ambiguity, so say so rather than guess.
 HERDR_ARGS=()
 HERDR_OK=0
-# Several sessions running and none chosen: agents may well exist, but whose
-# list to read cannot be told.
-HERDR_AMBIGUOUS=0
+# Several sessions running and none chosen, or a session list that cannot be
+# read: agents may well exist, but whose list to read cannot be told.
+HERDR_UNREADABLE=0
 resolve_session() {
   if [ -n "${HERDR_SESSION:-}" ]; then
     HERDR_OK=1
     return 0
   fi
-  local running count
-  running="$(herdr session list 2>/dev/null | awk 'NR>1 && $2=="running" {print $1}')"
+  local list running count
+  if ! list="$(herdr session list 2>/dev/null)"; then
+    HERDR_UNREADABLE=1
+    note "cannot read the herdr session list -- live agents cannot be ruled out"
+    return 1
+  fi
+  running="$(awk 'NR>1 && $2=="running" {print $1}' <<<"$list")"
   count="$(grep -c . <<<"$running" || true)"
   if [ "$count" = "1" ]; then
     HERDR_ARGS=(--session "$running")
@@ -239,7 +245,7 @@ resolve_session() {
   if [ "$count" = "0" ]; then
     note "no running herdr session -- cannot see live agents; leaving the workspace alone"
   else
-    HERDR_AMBIGUOUS=1
+    HERDR_UNREADABLE=1
     note "several herdr sessions running; set HERDR_SESSION to choose:"
     while IFS= read -r s; do echo "    $s" >&2; done <<<"$running"
   fi
@@ -251,12 +257,13 @@ if command -v herdr >/dev/null 2>&1; then resolve_session || true; fi
 # per line -- the pane id is what you close to let a kept worktree go (agents
 # carry no name). Empty when herdr is not installed or no session is running:
 # then no herdr agent can exist. Fails when the agent list cannot be read --
-# several sessions and none chosen, no jq to parse it, or the session's list
-# unreadable: that cannot show there is none, so callers keep.
+# several sessions and none chosen, a session list that fails, no jq to parse
+# it, or the session's list unreadable: that cannot show there is none, so
+# callers keep.
 NO_AGENT_LIST="cannot read the herdr agent list -- a live agent cannot be ruled out"
 live_agents_under() {
   if [ "$HERDR_OK" != 1 ]; then
-    [ "$HERDR_AMBIGUOUS" != 1 ] || return 1
+    [ "$HERDR_UNREADABLE" != 1 ] || return 1
     return 0
   fi
   command -v jq >/dev/null 2>&1 || return 1
