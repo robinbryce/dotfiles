@@ -559,9 +559,11 @@ any branch name** (GitHub's commit-to-PR index, squash merges included),
 the branch is called; the fetch prunes, so a branch deleted on GitHub no longer
 counts), or named by an approval marker (below). Anything else is reported and
 left alone, with the reason: the dirty paths, the agent's pane id, git's own
-refusal. A worktree whose submodules are initialised goes only when they are
-pristine (at their recorded commits, clean, no stash), using `--force` past
-git's blanket refusal for that case alone.
+refusal. A worktree whose git dir holds submodule repos goes only when they
+are pristine (initialised ones at their recorded commits and clean; every
+submodule git dir, deinit'd ones included, with no commit off its remote refs
+after a pruning fetch), using `--force` past git's blanket refusal for that
+case alone.
 
 A **standalone clone** in the task dir (not a linked worktree) is deleted only
 when that loses nothing its remotes hold: clean, no worktrees of its own, no

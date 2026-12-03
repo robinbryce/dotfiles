@@ -437,19 +437,47 @@ t_pristine_submodules_removed() {
   gone "$wt"
 }
 
-t_submodule_with_stash_kept() {
-  new_case
-  mk_repo sub
-  mk_repo r
-  add_submodule r sub
-  local wt
-  wt="$(mk_wt t1 r t1)"
-  git -C "$wt" submodule update -q --init 2>/dev/null
-  echo wip >"$wt/lib/sub/wip"
-  git -C "$wt/lib/sub" stash push -q -u -m wip
-  htd t1
-  present "$wt"
-  has "r: submodules not clean at their recorded commits"
+# Removing the worktree deletes its submodule git dirs whole, so each row puts
+# work no remote has somewhere in one, with the submodule's HEAD still at the
+# recorded commit and its tree clean. The superproject branch is pushed where
+# the row moves the recorded commit.
+t_submodule_holding_work_kept() {
+  local row wt sm
+  for row in stash local-branch deinit local-tag stale-tracking-ref; do
+    new_case "$row"
+    mk_repo sub
+    mk_repo r
+    add_submodule r sub
+    wt="$(mk_wt t1 r t1)"
+    sm="$wt/lib/sub"
+    git -C "$wt" submodule update -q --init 2>/dev/null
+    case "$row" in
+    stash)
+      echo wip >"$sm/wip"
+      git -C "$sm" stash push -q -u -m wip
+      ;;
+    local-branch | deinit)
+      git -C "$sm" checkout -q -b local
+      commit_in "$sm" local >/dev/null
+      git -C "$sm" checkout -q -
+      [ "$row" = local-branch ] || git -C "$wt" submodule deinit -q -f lib/sub
+      ;;
+    local-tag | stale-tracking-ref)
+      commit_in "$sm" moved >/dev/null
+      if [ "$row" = local-tag ]; then
+        git -C "$sm" tag v-local
+      else
+        git -C "$sm" push -q origin HEAD:refs/heads/feat
+        git -C "$C/origins/sub.git" update-ref -d refs/heads/feat
+      fi
+      git -C "$wt" commit -qam "move sub"
+      git -C "$wt" push -q origin t1
+      ;;
+    esac
+    htd t1
+    present "$wt"
+    has "r: submodules not pristine"
+  done
 }
 
 # <task> <repo> [<dir>] [<url>]: a full clone of <repo> in the task dir.

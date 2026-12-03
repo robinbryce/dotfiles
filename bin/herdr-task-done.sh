@@ -445,20 +445,31 @@ dirty_summary() {
   echo "uncommitted changes: $(awk 'END {print NR}' <<<"$1") path(s), e.g. $(awk 'NR <= 3 {print substr($0, 4)}' <<<"$1" | paste -sd, - | sed 's/,/, /g')"
 }
 
-# True when every initialised submodule of <dir> sits at the commit the
-# superproject records, with a clean tree, no stash, and that commit on one of
-# the submodule's remote branches or tags. Its content is then reproducible
-# from the submodule's remote, so git's blanket refusal to remove a worktree
-# whose git dir holds submodule repos protects nothing.
+# True when deleting the submodule repos of <dir> loses nothing their remotes
+# hold. Removing the worktree with --force (or rm -rf of a clone) deletes every
+# git dir under <git dir>/modules whole -- initialised, uninitialised or
+# deinit'd -- so each one, after a pruning fetch, must have no commit off its
+# remote refs: no branch, detached HEAD, stash, tag or notes of its own. Every
+# initialised submodule must also sit at the commit the superproject records,
+# with a clean tree. git's blanket refusal to remove a worktree whose git dir
+# holds submodule repos then protects nothing.
 submodules_pristine() {
-  local st
+  local st mods m
   st="$(git -C "$1" submodule status --recursive 2>/dev/null)" || return 1
   if grep -q '^[+U]' <<<"$st"; then return 1; fi
-  # shellcheck disable=SC2016 # $sm_path is expanded by foreach's own shell
+  mods="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)/modules"
+  if [ -d "$mods" ]; then
+    # Every git dir at any depth (submodule names nest: lib/sub, a/modules/b).
+    while IFS= read -r m; do
+      m="${m%/objects}"
+      [ -f "$m/HEAD" ] || continue
+      git --git-dir="$m" fetch --all --prune --no-recurse-submodules --quiet 2>/dev/null || return 1
+      [ -z "$(git --git-dir="$m" rev-list --max-count=1 --all --not --remotes 2>/dev/null)" ] || return 1
+    done < <(find "$mods" -type d -name objects -prune)
+  fi
+  # The same for any initialised submodule whose git dir is not under modules.
   [ -z "$(git -C "$1" submodule foreach --recursive --quiet \
-    'git status --porcelain; git stash list
-     { git branch -r --contains HEAD; git tag --contains HEAD; } | grep . >/dev/null ||
-       echo "$sm_path: on no remote ref"' 2>/dev/null)" ]
+    'git status --porcelain; git rev-list --max-count=1 --all --not --remotes' 2>/dev/null)" ]
 }
 
 # Why the standalone clone <dir> cannot be deleted, one reason per line; empty
@@ -499,7 +510,7 @@ clone_blockers() {
     echo "a remote is a local path"
   fi
   if [ -n "$(git -C "$c" submodule status 2>/dev/null)" ] && ! submodules_pristine "$c"; then
-    echo "submodules not clean at their recorded commits"
+    echo "submodules not pristine: dirty, off their recorded commits, or holding commits no remote has"
   fi
   # Work in flight, as for a worktree: a branch that is an OPEN PR's head.
   if [ "$HAVE_GH" = 1 ]; then
@@ -692,7 +703,7 @@ for wt in "${worktrees[@]:-}"; do
     if submodules_pristine "$wt"; then
       sub_force=1
     else
-      reason="submodules not clean at their recorded commits"
+      reason="submodules not pristine: dirty, off their recorded commits, or holding commits no remote has"
     fi
   fi
 
