@@ -546,21 +546,48 @@ Two ways to take a task workspace down, one safe and one not:
 ```bash
 herdr-task-done <task> [--dry-run]           # keeps anything that still holds work
 herdr-task-force-clean <task> [--dry-run]    # discards everything, on the record
+herdr-task-done --all --except <task|workspace>,… [--dry-run]   # a sweep
 ```
 
 [`herdr-task-done`](../bin/herdr-task-done.sh) discovers the task's worktrees
 from the task dir (never re-specified), and removes each one only when it is
 clean, no OPEN pull request has its branch as head, no live herdr agent is
 working in it, and its commits are provably elsewhere: level with the default
-branch, at the head of a MERGED pull request, **reachable from any pushed
-remote branch** (the content is on origin whatever the branch is called), or
-named by an approval marker (below). Anything else is reported and left
-alone. Once every worktree has gone it deletes the `.envrc` **only if it is
-exactly what `herdr-task` generated** (a hand-edited one is kept and named),
-drops the `.direnv/` cache and the marker, removes the task dir, archives the
-task's [wif](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/wif)
-stream (`--no-wif` to skip), and closes the herdr workspace — unless a live
-agent is still in it.
+branch, at the head of a MERGED pull request, **in a MERGED pull request under
+any branch name** (GitHub's commit-to-PR index, squash merges included),
+**reachable from any pushed remote branch** (the content is on origin whatever
+the branch is called; the fetch prunes, so a branch deleted on GitHub no longer
+counts), or named by an approval marker (below). Anything else is reported and
+left alone, with the reason: the dirty paths, the agent's pane id, git's own
+refusal. A worktree whose submodules are initialised goes only when they are
+pristine (at their recorded commits, clean, no stash), using `--force` past
+git's blanket refusal for that case alone.
+
+A **standalone clone** in the task dir (not a linked worktree) is deleted only
+when that loses nothing its remotes hold: clean, no worktrees of its own, no
+commit off every remote ref (`git rev-list --all --not --remotes` after a
+pruning fetch: branches, a detached HEAD, the stash, tags, notes), no
+local-only tag, no remote that is a local path, pristine submodules. Otherwise
+it is kept with every reason listed.
+
+Once every worktree has gone it deletes the `.envrc` **only if it is exactly
+what `herdr-task` generated** (a hand-edited one is kept and named), drops the
+`.direnv/` cache and the marker, removes the task dir — unless an agent has its
+cwd there — archives the task's
+[wif](https://github.com/robinbryce/agentfiles/tree/main/plugins/core/skills/wif)
+stream (`--no-wif` to skip), and closes the herdr workspace. The workspace is
+the one labelled with the task name (a leading `*` allowed) or any whose panes
+all sit inside the task dir. It stays open while a live agent is in the
+container, while anything was kept (`--close-workspace` to close it anyway),
+and whenever one of its panes works **outside** the task dir — `--force`
+included, since that pane is another task's work.
+
+**A sweep.** `--all` runs every container under `.worktrees-herdr`, one
+invocation each, then prints a summary line per task. `--except` takes task
+names or workspace labels; a workspace protects every container it has a pane
+in, so `--except code` spares a container the `code` workspace has a session
+standing in. `--all` refuses `--force` and `--approve`, which belong to one
+task.
 
 **Closing out from inside the session.** The end of a session is where you
 are surest everything is accounted for, but a session cannot delete the
@@ -591,10 +618,16 @@ skill is the usual author of the evidence string.
 [`herdr-task-force-clean`](../bin/herdr-task-force-clean.sh) is for after you
 have read that report and want it gone anyway: every worktree under the task
 dir is force-removed (dirty, locked or unmerged), its branch deleted, the task
-dir `rm -rf`'d, and the workspace closed — over a live agent too, naming it.
-It prints what it discards (dirty path counts, commits not on the default
-branch) so the loss is recorded. It will only ever delete a directory directly
-under `.worktrees-herdr/`, and never through a symlink.
+dir `rm -rf`'d, and the workspace closed — over a live agent too, naming it,
+though never over a pane working outside the task dir. It prints what it
+discards (dirty path counts, commits not on the default branch) so the loss is
+recorded. It will only ever delete a directory directly under
+`.worktrees-herdr/`, and never through a symlink.
+
+**Tests.** [`tests/herdr-task-done.test.sh`](../tests/herdr-task-done.test.sh)
+builds throwaway scope roots (bare origins, clones, linked worktrees,
+submodules) and runs `herdr-task-done` against them with fake `gh`, `herdr` and
+`wif` on `PATH`; run it after any change to the script.
 
 ### `bin/herdr-dispatch.sh` — drive agents in a task workspace
 
@@ -719,6 +752,7 @@ worktrees on disk:
 |--------------|----|----------------|
 | Leave a task, work elsewhere | switch/`prefix+shift+d` close the workspace | worktrees stay on disk; `herdr-task mmr-profile …` re-opens the workspace on them |
 | Finish a task for good | `herdr-task-done <task>` (keeps unmerged work and says why) | nothing, once every repo is clean and merged |
+| Sweep every finished task | `herdr-task-done --all --except <live tasks or workspaces> --dry-run`, then without `--dry-run` | whatever each task keeps, with its reasons in the summary |
 | Throw a task away | `herdr-task-force-clean <task>` | nothing — dirty files and unmerged commits are discarded (reported first) |
 
 Detaching or stopping the **session** never touches a task's worktrees or

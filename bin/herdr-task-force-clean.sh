@@ -229,7 +229,8 @@ elif [ -z "$TASK_DONE" ] || [ ! -x "$TASK_DONE" ]; then
   note "herdr-task-done not found -- close the workspace labelled '$TASK' by hand"
 else
   # --force: this is the "I want it gone" tool, so the workspace closes even
-  # over a live agent (herdr-task-done names the agents it closes over).
+  # over a live agent in the container (herdr-task-done names the agents it
+  # closes over) -- but never over a pane working outside the task dir.
   done_args=(--root "$ROOT" --workspace-only --force)
   [ "$NO_WIF" = 1 ] && done_args+=(--no-wif)
   [ "$DRY" = 1 ] && done_args+=(--dry-run)
