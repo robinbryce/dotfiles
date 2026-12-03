@@ -20,7 +20,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SCRIPT="$HERE/../bin/herdr-task-done.sh"
 T="$(mktemp -d "${TMPDIR:-/tmp}/herdr-task-done-test.XXXXXX")"
 T="$(cd "$T" && pwd -P)"
-trap 'rm -rf "$T"' EXIT
+trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
 
 export HOME="$T/home" XDG_STATE_HOME="$T/state"
 mkdir -p "$HOME"
@@ -561,15 +561,23 @@ t_open_pr_under_another_name_does_not_lift() {
 t_refused_removal_keeps_going() {
   new_case
   mk_repo r
-  local a b
+  local a b cl
   a="$(mk_wt t1 r a-locked a)"
   b="$(mk_wt t1 r b-level b)"
   git -C "$ROOT/r" worktree lock "$a"
+  # A clone rm -rf cannot finish: an ignored cache with a read-only dir.
+  cl="$(mk_clone t1 r a-clone)"
+  echo cache/ >>"$cl/.git/info/exclude"
+  mkdir -p "$cl/cache/ro"
+  echo x >"$cl/cache/ro/f"
+  chmod 0555 "$cl/cache/ro"
   htd t1
   rc_is 0
   present "$a"
   gone "$b"
   has "a: git refused to remove it"
+  has "a-clone: could not delete the clone"
+  chmod -R u+w "$cl"
 }
 
 t_pristine_submodules_removed() {

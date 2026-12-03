@@ -701,7 +701,13 @@ for wt in "${worktrees[@]:-}"; do
       fi
       would_remove[$wt]=1
     else
-      rm -rf "$wt"
+      # As for a refused worktree removal: keep it and carry on. Dying here
+      # left every later worktree, the task dir and the workspace untouched.
+      if ! err="$(rm -rf "$wt" 2>&1)"; then
+        KEPT_REASONS+=("$name: could not delete the clone: $(tr '\n' ' ' <<<"$err" | sed -E 's/ +$//')")
+        kept=$((kept + 1))
+        continue
+      fi
       note "deleted standalone clone $name"
     fi
     removed=$((removed + 1))
