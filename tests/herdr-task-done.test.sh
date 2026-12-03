@@ -91,12 +91,19 @@ esac
 EOF
 
 # herdr: agents, panes and workspaces from $HTD_HERDR_STATE; a workspace close
-# is logged to $HTD_HERDR_LOG and drops the workspace from the state.
+# is logged to $HTD_HERDR_LOG and drops the workspace from the state. A call
+# whose arguments match the glob $HTD_HERDR_FAIL fails, as one to an
+# unreachable session would.
 cat >"$FAKE/herdr" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 state="${HTD_HERDR_STATE:?}"
 while [ "${1:-}" = "--session" ]; do shift 2; done
+# shellcheck disable=SC2053 # the right-hand side is a glob on purpose
+if [ -n "${HTD_HERDR_FAIL:-}" ] && [[ "$*" == $HTD_HERDR_FAIL ]]; then
+  echo "fake herdr: failing: $*" >&2
+  exit 1
+fi
 case "${1:-} ${2:-}" in
 "agent list") jq '{result: {agents: .agents}}' "$state" ;;
 "workspace list") jq '{result: {workspaces: .workspaces}}' "$state" ;;
@@ -736,6 +743,10 @@ t_all_refuses_per_task_flags() {
   htd a --except b
   rc_is 1
   has "--except needs --all"
+  # Without herdr no child sees a live agent and no label resolves.
+  HTD_HERDR_FAIL='*' htd --all --except code
+  rc_is 1
+  has "--all needs a reachable herdr session"
   present "$ROOT/.worktrees-herdr/a/r"
 }
 

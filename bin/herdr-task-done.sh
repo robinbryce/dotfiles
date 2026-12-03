@@ -104,7 +104,8 @@ Options:
   --close-workspace close the workspace even though worktrees or clones were
                     kept (by default it stays open while anything is kept)
   --all             run every container under .worktrees-herdr, one at a time,
-                    then summarise (refuses --force, --approve)
+                    then summarise (refuses --force, --approve; needs a
+                    reachable herdr session)
   --except <list>   with --all: comma-separated task names or workspace labels
                     to leave alone; a workspace protects every container it
                     has a pane in
@@ -305,6 +306,13 @@ if [ "$ALL" = 1 ]; then
   [ "$FORCE" != 1 ] || die "--all refuses --force: force one task at a time"
   [ -z "$APPROVE" ] || die "--all refuses --approve: evidence belongs to one task"
   [ "$REAP" != 1 ] && [ "$WORKSPACE_ONLY" != 1 ] || die "--all refuses --reap and --workspace-only"
+  # Without herdr no child sees a live agent and --except resolves no
+  # workspace label, so one sweep would remove worktrees under every running
+  # agent, the ones the caller named to protect included.
+  if [ "$HERDR_OK" != 1 ] || ! command -v jq >/dev/null 2>&1 ||
+    ! herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null | jq -e '.result.agents' >/dev/null 2>&1; then
+    die "--all needs a reachable herdr session and jq, to see live agents and resolve --except workspace labels; set HERDR_SESSION"
+  fi
   pass=(--root "$ROOT")
   [ "$DRY" = 1 ] && pass+=(--dry-run)
   [ "$KEEP_BRANCHES" = 1 ] && pass+=(--keep-branches)
