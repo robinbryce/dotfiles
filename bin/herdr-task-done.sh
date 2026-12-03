@@ -532,7 +532,11 @@ for wt in "${worktrees[@]:-}"; do
   name="$(basename "$wt")"
 
   common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
-  if [ -z "$common" ]; then
+  # A plain directory inside some other repo (the scope root is often one)
+  # resolves to that repo. Its state says nothing about this directory, so
+  # only a directory that is the top of its own working tree is judged.
+  if [ -z "$common" ] ||
+    [ "$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null || true)" != "$(cd "$wt" && pwd -P)" ]; then
     KEPT_REASONS+=("$name: not a git worktree -- left alone")
     kept=$((kept + 1))
     continue

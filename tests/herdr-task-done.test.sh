@@ -129,10 +129,11 @@ export PATH="$FAKE:$PATH"
 
 # --- fixtures ----------------------------------------------------------------
 
-# A fresh scope root for the calling case: $C holds origins/ and the state
-# files, $ROOT is the scope root with .worktrees-herdr/ under it.
+# [<row>]: a fresh scope root for the calling case (and table row): $C holds
+# origins/ and the state files, $ROOT is the scope root with .worktrees-herdr/
+# under it.
 new_case() {
-  CASE="${FUNCNAME[1]}"
+  CASE="${FUNCNAME[1]}${1:+-$1}"
   C="$T/$CASE"
   ROOT="$C/root"
   mkdir -p "$C/origins" "$ROOT/.worktrees-herdr"
@@ -214,7 +215,7 @@ htd() { htd_in "$C" "$@"; }
 # --- assertions ----------------------------------------------------------------
 
 fail() {
-  echo "  FAIL: $*"
+  echo "  FAIL ($CASE): $*"
   # shellcheck disable=SC2001 # indent every line of the captured output
   sed 's/^/    | /' <<<"$OUT"
   return 1
@@ -544,6 +545,32 @@ t_clone_of_a_local_path_kept() {
   htd t1
   present "$cl"
   has "a remote is a local path"
+}
+
+# A plain directory in the task dir resolves to whatever repo encloses it.
+# That repo's state says nothing about the directory, so it is never deleted,
+# --force included. Each row: <setup>; the run's extra arguments.
+t_plain_dir_in_the_task_dir_left_alone() {
+  local row notes
+  for row in repo-root repo-root-force; do
+    new_case "$row"
+    notes="$ROOT/.worktrees-herdr/t1/notes"
+    mkdir -p "$notes"
+    echo keep >"$notes/only-copy.md"
+    case "$row" in
+    repo-root | repo-root-force)
+      # The scope root is itself a repo that ignores everything under it.
+      git init -q "$ROOT"
+      echo '*' >"$ROOT/.git/info/exclude"
+      ;;
+    esac
+    case "$row" in
+    *-force) htd t1 --force ;;
+    *) htd t1 ;;
+    esac
+    present "$notes/only-copy.md"
+    has "notes: not a git worktree -- left alone"
+  done
 }
 
 t_task_dir_kept_under_an_agent_at_its_root() {
