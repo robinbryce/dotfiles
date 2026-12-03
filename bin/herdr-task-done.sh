@@ -525,7 +525,10 @@ clone_blockers() {
     awk '$2 ~ /^(\/|\.|~|file:)/' | grep . >/dev/null; then
     echo "a remote is a local path"
   fi
-  if [ -n "$(git -C "$c" submodule status 2>/dev/null)" ] && ! submodules_pristine "$c"; then
+  # Ungated: a submodule the checkout no longer has (dropped upstream, or a
+  # branch without it) still leaves its git dir under modules, and rm -rf
+  # takes that too.
+  if ! submodules_pristine "$c"; then
     echo "submodules not pristine: dirty, off their recorded commits, or holding commits no remote has"
   fi
   # Work in flight, as for a worktree: a branch that is an OPEN PR's head.

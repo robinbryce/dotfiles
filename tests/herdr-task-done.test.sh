@@ -504,18 +504,22 @@ t_pristine_submodules_removed() {
   gone "$wt"
 }
 
-# Removing the worktree deletes its submodule git dirs whole, so each row puts
-# work no remote has somewhere in one, with the submodule's HEAD still at the
-# recorded commit and its tree clean. The superproject branch is pushed where
-# the row moves the recorded commit.
+# Removing the worktree (or deleting a clone) deletes its submodule git dirs
+# whole, so each row puts work no remote has somewhere in one, with the
+# submodule's HEAD still at the recorded commit and its tree clean. The
+# superproject branch is pushed where the row moves the recorded commit.
+# clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
   local row wt sm
-  for row in stash local-branch deinit local-tag stale-tracking-ref; do
+  for row in stash local-branch deinit local-tag stale-tracking-ref clone-orphaned-modules; do
     new_case "$row"
     mk_repo sub
     mk_repo r
     add_submodule r sub
-    wt="$(mk_wt t1 r t1)"
+    case "$row" in
+    clone-*) wt="$(mk_clone t1 r)" ;;
+    *) wt="$(mk_wt t1 r t1)" ;;
+    esac
     sm="$wt/lib/sub"
     git -C "$wt" submodule update -q --init 2>/dev/null
     case "$row" in
@@ -523,11 +527,19 @@ t_submodule_holding_work_kept() {
       echo wip >"$sm/wip"
       git -C "$sm" stash push -q -u -m wip
       ;;
-    local-branch | deinit)
+    local-branch | deinit | clone-orphaned-modules)
       git -C "$sm" checkout -q -b local
       commit_in "$sm" local >/dev/null
       git -C "$sm" checkout -q -
       [ "$row" = local-branch ] || git -C "$wt" submodule deinit -q -f lib/sub
+      if [ "$row" = clone-orphaned-modules ]; then
+        # The superproject drops the submodule and the clone follows: its
+        # checkout has no submodule left, but .git/modules still holds one.
+        git -C "$ROOT/r" rm -q lib/sub
+        git -C "$ROOT/r" commit -qm "drop sub"
+        git -C "$ROOT/r" push -q origin main
+        git -C "$wt" pull -q 2>/dev/null
+      fi
       ;;
     local-tag | stale-tracking-ref)
       commit_in "$sm" moved >/dev/null
@@ -543,7 +555,10 @@ t_submodule_holding_work_kept() {
     esac
     htd t1
     present "$wt"
-    has "r: submodules not pristine"
+    case "$row" in
+    clone-*) has "r-clone: standalone clone kept -- submodules not pristine" ;;
+    *) has "r: submodules not pristine" ;;
+    esac
   done
 }
 
