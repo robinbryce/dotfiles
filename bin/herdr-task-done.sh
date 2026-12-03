@@ -702,7 +702,7 @@ for wt in "${worktrees[@]:-}"; do
             key="${key#remote.}"
             on_remote="$(git -C "$main" for-each-ref --contains "$head_sha" \
               --format='%(refname:lstrip=2)' "refs/remotes/${key%.url}/" 2>/dev/null |
-              awk '!/\/HEAD$/ && !f {print; f = 1}')"
+              awk '!/\/HEAD$/ && !f {print; f = 1}' || true)"
             [ -z "$on_remote" ] || break
           done < <(git -C "$main" config --get-regexp '^remote\..*\.url$' 2>/dev/null || true)
         else
