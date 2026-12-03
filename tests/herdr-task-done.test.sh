@@ -730,20 +730,37 @@ t_starred_and_renamed_workspaces_closed() {
   not_closed w3
 }
 
-t_workspace_kept_while_a_worktree_is_kept() {
-  new_case
-  mk_repo r
-  local wt
-  wt="$(mk_wt t1 r t1)"
-  echo x >"$wt/scratch"
-  ws w1 t1
-  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
-  htd t1
-  not_closed w1
-  has "workspace kept -- 1 kept item(s) in the task dir"
-  htd t1 --close-workspace
-  present "$wt"
-  closed w1
+# The workspace is the way back into whatever the task dir still holds. Each
+# row: what is kept.
+t_workspace_kept_while_anything_is_kept() {
+  local row wt keep
+  for row in dirty-worktree leftover-file hand-edited-envrc; do
+    new_case "$row"
+    mk_repo r
+    wt="$(mk_wt t1 r t1)"
+    case "$row" in
+    dirty-worktree)
+      keep="$wt"
+      echo x >"$wt/scratch"
+      ;;
+    leftover-file)
+      keep="$ROOT/.worktrees-herdr/t1/notes.md"
+      echo notes >"$keep"
+      ;;
+    hand-edited-envrc)
+      keep="$ROOT/.worktrees-herdr/t1/.envrc"
+      echo 'export TASK_SECRET=1' >"$keep"
+      ;;
+    esac
+    ws w1 t1
+    pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+    htd t1
+    not_closed w1
+    has "workspace kept -- 1 kept item(s) in the task dir"
+    htd t1 --close-workspace
+    present "$keep"
+    closed w1
+  done
 }
 
 t_all_skips_listed_tasks_and_workspaces() {

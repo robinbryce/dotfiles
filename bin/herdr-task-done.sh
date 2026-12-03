@@ -899,6 +899,9 @@ elif [ -d "$TASK_DIR" ]; then
     if [ ${#leftovers[@]} -gt 0 ]; then
       note "task dir kept -- holds files herdr-task did not create:"
       for l in "${leftovers[@]}"; do echo "    $l" >&2; done
+      # A kept item like a kept worktree: it keeps the workspace open too.
+      KEPT_REASONS+=("task dir: holds ${#leftovers[@]} file(s) herdr-task did not create (listed above)")
+      kept=$((kept + 1))
     elif [ -n "$root_agents" ] && [ "$FORCE" != 1 ]; then
       if [ "$INSIDE" = 1 ]; then
         deferred+=("$TASK_DIR")
