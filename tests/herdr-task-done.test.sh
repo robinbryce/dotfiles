@@ -631,7 +631,8 @@ t_pristine_submodules_removed() {
 t_submodule_holding_work_kept() {
   local row wt sm s sha
   for row in stash local-branch deinit deinit-named-objects branch-drops-submodule local-tag \
-    stale-tracking-ref unconfigured-remote-ref unreadable-history clone-stash clone-orphaned-modules; do
+    stale-tracking-ref unconfigured-remote-ref unreadable-history clone-stash clone-orphaned-modules \
+    clone-embedded-git-dir; do
     new_case "$row"
     # Named lib/objects, its git dir is modules/lib/objects: an object store's name.
     s=sub
@@ -651,7 +652,17 @@ t_submodule_holding_work_kept() {
       git -C "$sm" stash push -q -u -m wip
       ;;
     local-branch | deinit | deinit-named-objects | branch-drops-submodule | unreadable-history | \
-      clone-orphaned-modules)
+      clone-orphaned-modules | clone-embedded-git-dir)
+      if [ "$row" = clone-embedded-git-dir ]; then
+        # `submodule add` of a path that already holds a clone keeps its git
+        # dir there, not under modules.
+        sm="$wt/lib/emb"
+        git clone -q "$(origin_url "$s")" "$sm" 2>/dev/null
+        git -C "$wt" submodule add -q "$(origin_url "$s")" lib/emb 2>/dev/null
+        git -C "$wt" commit -qm "add emb"
+        git -C "$wt" push -q origin main
+        [ -d "$sm/.git" ] || fail "lib/emb has no embedded git dir"
+      fi
       git -C "$sm" checkout -q -b local
       sha="$(commit_in "$sm" local)"
       if [ "$row" = unreadable-history ]; then
@@ -661,7 +672,7 @@ t_submodule_holding_work_kept() {
       fi
       git -C "$sm" checkout -q -
       case "$row" in
-      local-branch | unreadable-history) ;;
+      local-branch | unreadable-history | clone-embedded-git-dir) ;;
       branch-drops-submodule)
         # git rm deletes the work tree; the git dir stays under modules,
         # its core.worktree naming the deleted path.
