@@ -483,8 +483,14 @@ for wt in "${worktrees[@]:-}"; do
   # dirty check.
   remove_flags=()
   [ "$FORCE" = 1 ] && remove_flags+=(--force)
-  git -C "$main" worktree remove "${remove_flags[@]}" "$wt" ||
-    die "failed to remove worktree $wt"
+  # A refusal (locked, or anything git still objects to) keeps this one and
+  # moves on: dying here left every later worktree, the task dir and the
+  # workspace untouched.
+  if ! err="$(git -C "$main" worktree remove "${remove_flags[@]}" "$wt" 2>&1)"; then
+    KEPT_REASONS+=("$name: git refused to remove it: $(tr '\n' ' ' <<<"$err" | sed -E 's/^(fatal|error): //; s/ +$//')")
+    kept=$((kept + 1))
+    continue
+  fi
   if [ "$KEEP_BRANCHES" != 1 ] && [ -n "$branch" ]; then
     # -D, not -d: see the header. The PR check above is what makes this safe.
     git -C "$main" branch -D "$branch" >/dev/null 2>&1 ||

@@ -397,6 +397,20 @@ t_open_pr_under_another_name_does_not_lift() {
   has "no MERGED PR at this head"
 }
 
+t_refused_removal_keeps_going() {
+  new_case
+  mk_repo r
+  local a b
+  a="$(mk_wt t1 r a-locked a)"
+  b="$(mk_wt t1 r b-level b)"
+  git -C "$ROOT/r" worktree lock "$a"
+  htd t1
+  rc_is 0
+  present "$a"
+  gone "$b"
+  has "a: git refused to remove it"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
