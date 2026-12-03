@@ -48,8 +48,9 @@
 #     * the worktree is clean, AND
 #     * no OPEN pull request has it as head, AND
 #     * either it is level with the default branch, or its head is exactly the
-#       headRefOid of a MERGED pull request, or GitHub lists its HEAD in a
-#       MERGED pull request under any branch name (at or below that PR's head).
+#       headRefOid of a pull request MERGED into the default branch, or GitHub
+#       lists its HEAD in such a pull request under any branch name (at or
+#       below that PR's head).
 #   Anything else is reported and left alone.
 #
 # A worktree is ALSO removable when its HEAD is reachable from any pushed
@@ -651,12 +652,15 @@ for wt in "${worktrees[@]:-}"; do
         [ "$ahead" = "0" ] || reason="detached HEAD $ahead commit(s) ahead of origin/$base"
       elif [ "$HAVE_GH" = 1 ]; then
         prs="$(cd "$main" && gh pr list --head "$branch" --state all \
-          --json number,state,headRefOid --jq '.[] | "\(.state) \(.number) \(.headRefOid)"' 2>/dev/null || true)"
+          --json number,state,headRefOid,baseRefName \
+          --jq '.[] | "\(.state) \(.number) \(.headRefOid) \(.baseRefName)"' 2>/dev/null || true)"
         open_pr="$(awk '$1=="OPEN" {print; exit}' <<<"$prs")"
         if [ -n "$open_pr" ]; then
           reason="open PR #$(awk '{print $2}' <<<"$open_pr") still has this branch as head"
         elif [ "$ahead" != "0" ]; then
-          if ! grep -q "^MERGED .* $head_sha$" <<<"$prs"; then
+          # Merged into the default branch: one merged into a stacked or
+          # feature branch has not landed, and that branch may yet go.
+          if ! awk -v h="$head_sha" -v b="$base" '$1 == "MERGED" && $3 == h && $4 == b {f = 1} END {exit !f}' <<<"$prs"; then
             reason="$ahead commit(s) ahead of origin/$base with no MERGED PR at this head"
           fi
         fi
@@ -673,9 +677,10 @@ for wt in "${worktrees[@]:-}"; do
         # The PR may carry another branch name: a worktree cut from a checkout
         # sitting on that branch, or a renamed PR branch. GitHub's commit-to-PR
         # index finds it, squash merges and deleted branches included. Only a
-        # MERGED PR lifts the reason; an open one is still in flight.
+        # PR MERGED into the default branch lifts the reason; an open one is
+        # still in flight.
         merged_pr="$( (cd "$main" && gh api "repos/{owner}/{repo}/commits/$head_sha/pulls" 2>/dev/null) |
-          jq -r --arg h "$head_sha" 'map(select(.merged_at != null)) | first // empty
+          jq -r --arg h "$head_sha" --arg b "$base" 'map(select(.merged_at != null and .base.ref == $b)) | first // empty
             | "#\(.number) (\(if .head.sha == $h then "at its head" else "HEAD inside it" end))"' \
             2>/dev/null || true)"
         if [ -n "$merged_pr" ]; then

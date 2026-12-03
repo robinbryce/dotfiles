@@ -42,7 +42,8 @@ FAKE="$T/bin"
 mkdir -p "$FAKE"
 
 # gh: default branch, PRs by head branch, and PRs by commit, from $HTD_GH_STATE
-# ({"prs": [{number, state, headRefName, headRefOid, commits: [sha…]}]}).
+# ({"prs": [{number, state, headRefName, headRefOid, commits: [sha…],
+# baseRefName (default "main")}]}).
 cat >"$FAKE/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -69,7 +70,8 @@ case "$1 ${2:-}" in
     *) shift ;;
     esac
   done
-  jq --arg h "$head" '[.prs[] | select(.headRefName == $h) | {number, state, headRefName, headRefOid}]' "$state" | out
+  jq --arg h "$head" '[.prs[] | select(.headRefName == $h)
+    | {number, state, headRefName, headRefOid, baseRefName: (.baseRefName // "main")}]' "$state" | out
   ;;
 api\ *)
   if [[ "$2" =~ /commits/([0-9a-f]+)/pulls$ ]]; then
@@ -77,7 +79,7 @@ api\ *)
       | select(.headRefOid == $s or any((.commits // [])[]; . == $s))
       | {number, state: (if .state == "OPEN" then "open" else "closed" end),
          merged_at: (if .state == "MERGED" then "2026-12-01T00:00:00Z" else null end),
-         head: {sha: .headRefOid, ref: .headRefName}}]' "$state" | out
+         head: {sha: .headRefOid, ref: .headRefName}, base: {ref: (.baseRefName // "main")}}]' "$state" | out
   else
     echo '{"message": "Not Found"}'
     exit 1
@@ -192,6 +194,11 @@ pr() {
   commits="$(printf '%s\n' "${@:5}" | jq -R . | jq -sc 'map(select(length > 0))')"
   jq_state "$HTD_GH_STATE" --argjson n "$1" --arg s "$2" --arg b "$3" --arg h "$4" --argjson c "$commits" \
     '.prs += [{number: $n, state: $s, headRefName: $b, headRefOid: $h, commits: $c}]'
+}
+
+# <number> <base branch>: PR <number> targets <base>, not main.
+pr_base() {
+  jq_state "$HTD_GH_STATE" --argjson n "$1" --arg b "$2" '.prs |= map(if .number == $n then .baseRefName = $b else . end)'
 }
 
 # <id> <label>
@@ -424,6 +431,28 @@ t_inside_a_merged_pr_removed() {
   htd t1
   gone "$wt"
   has "merged PR #8 (HEAD inside it)"
+}
+
+# A PR merged into a stacked or feature branch has not reached the default
+# branch, whichever way it is found. Each row: how the PR holds HEAD.
+t_merged_into_another_base_kept() {
+  local row wt sha
+  for row in branch-name commit-at-head commit-inside; do
+    new_case "$row"
+    mk_repo r
+    wt="$(mk_wt t1 r t1)"
+    sha="$(commit_in "$wt" one)"
+    case "$row" in
+    branch-name) pr 6 MERGED t1 "$sha" ;;
+    commit-at-head) pr 6 MERGED other "$sha" ;;
+    commit-inside) pr 6 MERGED other 0123456789abcdef0123456789abcdef01234567 "$sha" ;;
+    esac
+    pr_base 6 stack
+    htd t1
+    present "$wt"
+    lacks "removable"
+    has "no MERGED PR at this head"
+  done
 }
 
 t_open_pr_under_another_name_does_not_lift() {
