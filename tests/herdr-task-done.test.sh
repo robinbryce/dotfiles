@@ -101,7 +101,8 @@ EOF
 # herdr: agents, panes and workspaces from $HTD_HERDR_STATE; a workspace close
 # is logged to $HTD_HERDR_LOG and drops the workspace from the state. A call
 # whose arguments match the glob $HTD_HERDR_FAIL fails, as one to an
-# unreachable session would.
+# unreachable session would. The running sessions are $HTD_HERDR_SESSIONS
+# (default "test").
 cat >"$FAKE/herdr" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -126,7 +127,7 @@ case "${1:-} ${2:-}" in
     | .panes |= map(select(.workspace_id != $w)) | .agents |= map(select(.workspace_id != $w))' \
     "$state" >"$state.tmp" && mv "$state.tmp" "$state"
   ;;
-"session list") printf 'NAME STATUS\ntest running\n' ;;
+"session list") printf 'NAME STATUS\n' && printf '%s running\n' ${HTD_HERDR_SESSIONS:-test} ;;
 *)
   echo "fake herdr: unsupported: $*" >&2
   exit 1
@@ -400,6 +401,14 @@ t_live_agent_worktree_kept() {
   present "$wt"
   has "r: cannot read the herdr agent list"
   not_closed w1
+  # Nor can one that several running sessions leave unchosen.
+  HTD_SESSION='' HTD_HERDR_SESSIONS='test other' htd t1
+  present "$wt"
+  has "r: cannot read the herdr agent list"
+  # Nor one with no jq to read it. The fake gh needs jq too, so gh goes.
+  PATH="$(path_without jq gh)" htd t1
+  present "$wt"
+  has "r: cannot read the herdr agent list"
   htd t1
   present "$wt"
   has "live agent in this worktree: w1:p2 (idle, test agent)"
