@@ -447,6 +447,86 @@ t_submodule_with_stash_kept() {
   has "r: submodules not clean at their recorded commits"
 }
 
+# <task> <repo> [<dir>] [<url>]: a full clone of <repo> in the task dir.
+mk_clone() {
+  local d="$ROOT/.worktrees-herdr/$1/${3:-$2-clone}"
+  mkdir -p "$ROOT/.worktrees-herdr/$1"
+  git clone -q "${4:-$(origin_url "$2")}" "$d" 2>/dev/null
+  echo "$d"
+}
+
+t_disposable_clone_deleted() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  htd t1 --dry-run
+  present "$cl"
+  has "would delete standalone clone r-clone"
+  htd t1
+  rc_is 0
+  gone "$cl"
+  gone "$ROOT/.worktrees-herdr/t1"
+}
+
+t_clone_with_unpushed_commit_kept_and_worktree_beside_it_goes() {
+  new_case
+  mk_repo r
+  local cl wt
+  cl="$(mk_clone t1 r a-clone)"
+  commit_in "$cl" local >/dev/null
+  wt="$(mk_wt t1 r t1 b-wt)"
+  htd t1
+  rc_is 0
+  present "$cl"
+  gone "$wt"
+  has "a-clone: standalone clone kept -- commits on no remote ref"
+}
+
+t_clone_with_stash_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  echo wip >"$cl/wip"
+  git -C "$cl" stash push -q -u -m wip
+  htd t1
+  present "$cl"
+  has "commits on no remote ref"
+}
+
+t_clone_with_local_tag_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  git -C "$cl" tag v-local
+  htd t1
+  present "$cl"
+  has "local-only tags: v-local"
+}
+
+t_clone_with_its_own_worktree_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  git -C "$cl" worktree add -q "$C/elsewhere" -b elsewhere 2>/dev/null
+  htd t1
+  present "$cl"
+  has "has linked worktrees of its own"
+}
+
+t_clone_of_a_local_path_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r r-clone "$C/origins/r.git")"
+  htd t1
+  present "$cl"
+  has "a remote is a local path"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then

@@ -53,6 +53,12 @@
 # when an approval marker (.closeout.json, written by --approve) names its
 # exact HEAD. Neither overrides a dirty tree, an OPEN PR, or a live agent.
 #
+# A standalone clone in the task dir (not a linked worktree) is deleted only
+# when that loses nothing its remotes hold: clean, no worktrees of its own, no
+# commit -- branch, detached HEAD, stash, tag or notes -- off every remote ref,
+# no local-only tag, no local-path remote, pristine submodules. Otherwise it is
+# kept with every reason listed.
+#
 # A worktree that is the cwd of a live herdr agent is never removed under it
 # (that breaks the session), and the workspace is not closed while a live agent
 # remains in the container. Run from inside the container, those two steps are
@@ -333,6 +339,47 @@ submodules_pristine() {
        echo "$sm_path: on no remote ref"' 2>/dev/null)" ]
 }
 
+# Why the standalone clone <dir> cannot be deleted, one reason per line; empty
+# when deleting it loses nothing its remotes hold. Unlike a linked worktree, a
+# clone owns its stash, tags, notes, submodule repos and any worktrees of its
+# own, and it goes with rm -rf: no git check stands behind the deletion. What
+# is lost even then -- reflog-only commits and ignored files -- is what
+# removing a worktree and deleting its branch loses too.
+clone_blockers() {
+  local c="$1" local_tags
+  if ! git -C "$c" fetch --all --prune --quiet 2>/dev/null; then
+    echo "fetch failed -- cannot judge"
+    return 0
+  fi
+  if [ -n "$(git -C "$c" status --porcelain 2>/dev/null)" ]; then
+    echo "uncommitted changes"
+  fi
+  if [ "$(git -C "$c" worktree list --porcelain | grep -c '^worktree ')" != 1 ]; then
+    echo "has linked worktrees of its own"
+  fi
+  # --all is every local ref and HEAD: branches, a detached HEAD, the stash,
+  # tags and notes. Reachability, not branch names, so a branch with no
+  # upstream passes when its commits are on some remote branch.
+  if [ -n "$(git -C "$c" rev-list --max-count=1 --all --not --remotes 2>/dev/null)" ]; then
+    echo "commits on no remote ref (a branch, the stash, a tag or notes)"
+  fi
+  local_tags="$(comm -23 <(git -C "$c" tag | sort) \
+    <(git -C "$c" ls-remote --tags origin 2>/dev/null | sed -E 's#.*refs/tags/##; s#\^\{\}$##' | sort -u) |
+    paste -sd' ' -)"
+  if [ -n "$local_tags" ]; then
+    echo "local-only tags: $local_tags"
+  fi
+  # A remote that is a local path is only another local copy.
+  if git -C "$c" config --get-regexp '^remote\..*\.url$' 2>/dev/null |
+    awk '$2 ~ /^(\/|\.|~|file:)/' | grep . >/dev/null; then
+    echo "a remote is a local path"
+  fi
+  if [ -n "$(git -C "$c" submodule status 2>/dev/null)" ] && ! submodules_pristine "$c"; then
+    echo "submodules not clean at their recorded commits"
+  fi
+  return 0
+}
+
 kept=0
 removed=0
 declare -a KEPT_REASONS=()
@@ -357,6 +404,46 @@ for wt in "${worktrees[@]:-}"; do
     continue
   fi
   main="$(dirname "$common")"
+
+  # A standalone clone: its git dir is its own common dir. `git worktree list`
+  # names every repo's main working tree, so the registration check below
+  # would pass and `worktree remove` then refuse it. It goes only when
+  # clone_blockers finds nothing, and never through a symlink.
+  if [ "$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" = "$common" ]; then
+    if [ -L "$wt" ]; then
+      KEPT_REASONS+=("$name: a symlink to a clone -- left alone")
+      kept=$((kept + 1))
+      continue
+    fi
+    blockers="$(clone_blockers "$wt")"
+    live="$(live_agents_under "$(cd "$wt" && pwd -P)")"
+    if [ -n "$live" ] && [ "$FORCE" != 1 ]; then
+      if [ "$INSIDE" = 1 ] && [ -z "$blockers" ]; then
+        deferred+=("$wt")
+        note "$name: standalone clone hosts this session -- deferred to the reaper"
+        continue
+      fi
+      blockers="live agent in this clone: $(agents_oneline "$live")${blockers:+$'\n'$blockers}"
+    fi
+    if [ -n "$APPROVE" ]; then
+      continue
+    fi
+    if [ -n "$blockers" ] && [ "$FORCE" != 1 ]; then
+      KEPT_REASONS+=("$name: standalone clone kept -- $(paste -sd';' - <<<"$blockers" | sed 's/;/; /g')")
+      kept=$((kept + 1))
+      continue
+    fi
+    [ -n "$blockers" ] && note "$name: $(paste -sd';' - <<<"$blockers") -- deleting the clone anyway (--force)"
+    if [ "$DRY" = 1 ]; then
+      note "would delete standalone clone $name (nothing in it is missing from its remotes)"
+      would_remove[$wt]=1
+    else
+      rm -rf "$wt"
+      note "deleted standalone clone $name"
+    fi
+    removed=$((removed + 1))
+    continue
+  fi
 
   # Only touch worktrees git itself knows about, mirroring herdr-task's check.
   # grep must drain the list (no -q): see the pipefail note in the header.
