@@ -521,13 +521,16 @@ fetch_remotes() {
 }
 
 # True when the repo at git dir <gd> holds no commit -- branch, detached HEAD,
-# stash, tag or notes -- off the remote refs fetch_remotes trusts.
+# stash, tag or notes -- off the remote refs fetch_remotes trusts. A rev-list
+# that fails (a broken ref, a missing object) prints nothing, and that is not
+# "nothing unpushed": it fails too.
 gitdir_pushed() {
-  local trusted
+  local trusted out
   local -a trust=()
   trusted="$(fetch_remotes --git-dir="$1")" || return 1
   [ -z "$trusted" ] || mapfile -t trust <<<"$trusted"
-  [ -z "$(git --git-dir="$1" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" ]
+  out="$(git --git-dir="$1" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" || return 1
+  [ -z "$out" ]
 }
 
 # True when deleting the submodule repos of <dir> loses nothing their remotes
@@ -588,8 +591,13 @@ clone_blockers() {
   fi
   # --all is every local ref and HEAD: branches, a detached HEAD, the stash,
   # tags and notes. Reachability, not branch names, so a branch with no
-  # upstream passes when its commits are on some remote branch.
-  if [ -n "$(git -C "$c" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)" ]; then
+  # upstream passes when its commits are on some remote branch. A rev-list
+  # that fails (a broken ref, a missing object) prints nothing: that is not
+  # "nothing unpushed".
+  local unpushed
+  if ! unpushed="$(git -C "$c" rev-list --max-count=1 --all --not ${trust[@]+"${trust[@]}"} 2>/dev/null)"; then
+    echo "cannot list its commits (a broken ref or missing object) -- cannot judge"
+  elif [ -n "$unpushed" ]; then
     echo "commits on no remote ref (a branch, the stash, a tag or notes)"
   fi
   local_tags="$(comm -23 <(git -C "$c" tag | sort) \

@@ -189,6 +189,12 @@ commit_in() {
   git -C "$1" rev-parse HEAD
 }
 
+# <dir> <sha>: delete the loose object <sha> from <dir>'s repo, as a corrupt
+# object store would. A fetch still succeeds; walking history through it fails.
+lose_object() {
+  rm -f "$(git -C "$1" rev-parse --path-format=absolute --git-path objects)/${2:0:2}/${2:2}"
+}
+
 # <tool>…: a $PATH on which none of these tools is found. Each dir that holds
 # one is replaced by a dir of links to everything else it holds.
 path_without() {
@@ -440,17 +446,23 @@ t_uninitialised_submodules_removed() {
 # copy. Each row pushes the branch somewhere that no longer counts. clone-*
 # rows hold the commit in a standalone clone instead.
 t_not_pushed_now_kept() {
-  local row wt
+  local row wt sha
   for row in deleted-on-origin deleted-on-second-remote local-path-remote local-path-origin \
-    origin-unreachable narrowed-fetch-refspec skip-fetch-all clone-unconfigured-remote; do
+    origin-unreachable narrowed-fetch-refspec skip-fetch-all clone-unconfigured-remote \
+    clone-unreadable-history; do
     new_case "$row"
     mk_repo r
     case "$row" in
     clone-*) wt="$(mk_clone t1 r)" ;;
     *) wt="$(mk_wt t1 r t1)" ;;
     esac
-    commit_in "$wt" one >/dev/null
+    sha="$(commit_in "$wt" one)"
     case "$row" in
+    clone-unreadable-history)
+      # Nothing can walk past the lost commit to show it is on a remote.
+      commit_in "$wt" two >/dev/null
+      lose_object "$wt" "$sha"
+      ;;
     deleted-on-origin | narrowed-fetch-refspec)
       # Deleted on the remote; the clone's origin/t1 is now a stale tracking ref.
       git -C "$wt" push -q origin t1
@@ -490,6 +502,7 @@ t_not_pushed_now_kept() {
     htd t1
     present "$wt"
     case "$row" in
+    clone-unreadable-history) has "r-clone: standalone clone kept -- cannot list its commits" ;;
     clone-*) has "r-clone: standalone clone kept -- commits on no remote ref" ;;
     *)
       lacks "(pushed)"
@@ -602,9 +615,9 @@ t_pristine_submodules_removed() {
 # superproject branch is pushed where the row moves the recorded commit.
 # clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
-  local row wt sm s
+  local row wt sm s sha
   for row in stash local-branch deinit deinit-named-objects local-tag stale-tracking-ref \
-    unconfigured-remote-ref clone-stash clone-orphaned-modules; do
+    unconfigured-remote-ref unreadable-history clone-stash clone-orphaned-modules; do
     new_case "$row"
     # Named lib/objects, its git dir is modules/lib/objects: an object store's name.
     s=sub
@@ -623,11 +636,19 @@ t_submodule_holding_work_kept() {
       echo wip >"$sm/wip"
       git -C "$sm" stash push -q -u -m wip
       ;;
-    local-branch | deinit | deinit-named-objects | clone-orphaned-modules)
+    local-branch | deinit | deinit-named-objects | unreadable-history | clone-orphaned-modules)
       git -C "$sm" checkout -q -b local
-      commit_in "$sm" local >/dev/null
+      sha="$(commit_in "$sm" local)"
+      if [ "$row" = unreadable-history ]; then
+        # Nothing can walk past the lost commit to show it is on a remote.
+        commit_in "$sm" two >/dev/null
+        lose_object "$sm" "$sha"
+      fi
       git -C "$sm" checkout -q -
-      [ "$row" = local-branch ] || git -C "$wt" submodule deinit -q -f "lib/$s"
+      case "$row" in
+      local-branch | unreadable-history) ;;
+      *) git -C "$wt" submodule deinit -q -f "lib/$s" ;;
+      esac
       if [ "$row" = clone-orphaned-modules ]; then
         # The superproject drops the submodule and the clone follows: its
         # checkout has no submodule left, but .git/modules still holds one.
