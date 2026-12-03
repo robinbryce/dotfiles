@@ -567,8 +567,9 @@ A **standalone clone** in the task dir (not a linked worktree) is deleted only
 when that loses nothing its remotes hold: clean, no worktrees of its own, no
 commit off every remote ref (`git rev-list --all --not --remotes` after a
 pruning fetch: branches, a detached HEAD, the stash, tags, notes), no
-local-only tag, no remote that is a local path, pristine submodules. Otherwise
-it is kept with every reason listed.
+local-only tag, no remote that is a local path, pristine submodules, and no
+local branch that is an open PR's head (work in flight, as for a worktree).
+Otherwise it is kept with every reason listed.
 
 Once every worktree has gone it deletes the `.envrc` **only if it is exactly
 what `herdr-task` generated** (a hand-edited one is kept and named), drops the

@@ -61,8 +61,9 @@
 # A standalone clone in the task dir (not a linked worktree) is deleted only
 # when that loses nothing its remotes hold: clean, no worktrees of its own, no
 # commit -- branch, detached HEAD, stash, tag or notes -- off every remote ref,
-# no local-only tag, no local-path remote, pristine submodules. Otherwise it is
-# kept with every reason listed.
+# no local-only tag, no local-path remote, pristine submodules, and no local
+# branch that is an open PR's head. Otherwise it is kept with every reason
+# listed.
 #
 # A worktree that is the cwd of a live herdr agent is never removed under it
 # (that breaks the session), nor is the task dir while an agent sits at its
@@ -499,6 +500,16 @@ clone_blockers() {
   fi
   if [ -n "$(git -C "$c" submodule status 2>/dev/null)" ] && ! submodules_pristine "$c"; then
     echo "submodules not clean at their recorded commits"
+  fi
+  # Work in flight, as for a worktree: a branch that is an OPEN PR's head.
+  if [ "$HAVE_GH" = 1 ]; then
+    local b open
+    while IFS= read -r b; do
+      [ -n "$b" ] || continue
+      open="$(cd "$c" && gh pr list --head "$b" --state all --json number,state \
+        --jq '[.[] | select(.state == "OPEN") | "#\(.number)"] | join(", ")' </dev/null 2>/dev/null || true)"
+      [ -z "$open" ] || echo "open PR $open has its branch $b as head"
+    done < <(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)
   fi
   return 0
 }

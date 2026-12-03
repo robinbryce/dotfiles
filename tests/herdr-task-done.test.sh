@@ -521,6 +521,21 @@ t_clone_with_its_own_worktree_kept() {
   has "has linked worktrees of its own"
 }
 
+t_clone_holding_an_open_pr_branch_kept() {
+  new_case
+  mk_repo r
+  local cl sha
+  cl="$(mk_clone t1 r)"
+  git -C "$cl" checkout -q -b feature
+  sha="$(commit_in "$cl" one)"
+  git -C "$cl" push -q origin feature
+  pr 11 OPEN feature "$sha"
+  pr 3 MERGED old-work 89abcdef0123456789abcdef0123456789abcdef
+  htd t1
+  present "$cl"
+  has "open PR #11 has its branch feature as head"
+}
+
 t_clone_of_a_local_path_kept() {
   new_case
   mk_repo r
