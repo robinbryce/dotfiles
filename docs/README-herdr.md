@@ -567,11 +567,21 @@ case alone.
 
 A **standalone clone** in the task dir (not a linked worktree) is deleted only
 when that loses nothing its remotes hold: clean, no worktrees of its own, no
-commit off every remote ref (`git rev-list --all --not --remotes` after a
-pruning fetch: branches, a detached HEAD, the stash, tags, notes), no
+commit off the remote refs of every configured remote that is not a local
+path, after a named, pruned fetch of each (branches, a detached HEAD, the
+stash, tags, notes; refs left by an unconfigured remote count for nothing), no
 local-only tag, no remote that is a local path, pristine submodules, and no
 local branch that is an open PR's head (work in flight, as for a worktree).
 Otherwise it is kept with every reason listed.
+
+**What cannot be read keeps.** A herdr agent list that cannot be read (no
+`jq`, several sessions running with none chosen, or a session or agent list
+that fails) keeps every worktree and clone, the task dir and the workspace,
+since it cannot show that no agent is working there. Without `gh` on `PATH`,
+as with a `gh` that fails, no pull request can be checked: a branch ahead of
+the default branch and a clone with any local branch are kept, pushed or not.
+A clone or submodule repo whose commits cannot be listed (a broken ref, a
+missing object) is kept too.
 
 Once every worktree has gone it deletes the `.envrc` **only if it is exactly
 what `herdr-task` generated** (a hand-edited one is kept and named), drops the
