@@ -374,7 +374,8 @@ t_uninitialised_submodules_removed() {
 # copy. Each row pushes the branch somewhere that no longer counts.
 t_not_pushed_now_kept() {
   local row wt
-  for row in deleted-on-origin deleted-on-second-remote local-path-remote local-path-origin; do
+  for row in deleted-on-origin deleted-on-second-remote local-path-remote local-path-origin \
+    origin-unreachable; do
     new_case "$row"
     mk_repo r
     wt="$(mk_wt t1 r t1)"
@@ -401,11 +402,17 @@ t_not_pushed_now_kept() {
       git -C "$wt" remote set-url origin "$C/origins/r.git"
       git -C "$wt" push -q origin t1
       ;;
+    origin-unreachable)
+      # origin/t1 is left behind, but nothing can say it is still there.
+      git -C "$wt" push -q origin t1
+      mv "$C/origins/r.git" "$C/origins/r.git.gone"
+      ;;
     esac
     htd t1
     present "$wt"
     lacks "(pushed)"
     has "no MERGED PR at this head"
+    [ "$row" != origin-unreachable ] || has "(fetch failed, so remote branches were not checked)"
   done
 }
 
@@ -623,6 +630,17 @@ t_clone_holding_an_open_pr_branch_kept() {
   htd t1
   present "$cl"
   has "open PR #11 has its branch feature as head"
+}
+
+t_clone_whose_remote_is_unreachable_kept() {
+  new_case
+  mk_repo r
+  local cl
+  cl="$(mk_clone t1 r)"
+  mv "$C/origins/r.git" "$C/origins/r.git.gone"
+  htd t1
+  present "$cl"
+  has "r-clone: standalone clone kept -- fetch failed -- cannot judge"
 }
 
 t_clone_of_a_local_path_kept() {
