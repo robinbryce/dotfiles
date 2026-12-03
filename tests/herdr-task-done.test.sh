@@ -619,6 +619,11 @@ t_clone_with_unpushed_commit_kept_and_worktree_beside_it_goes() {
   cl="$(mk_clone t1 r a-clone)"
   commit_in "$cl" local >/dev/null
   wt="$(mk_wt t1 r t1 b-wt)"
+  # Forcing past the blockers it has just listed, a dry run must not claim
+  # the clone loses nothing.
+  htd t1 --force --dry-run
+  has "would delete standalone clone a-clone"
+  lacks "nothing in it is missing"
   htd t1
   rc_is 0
   present "$cl"

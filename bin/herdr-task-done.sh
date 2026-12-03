@@ -640,7 +640,11 @@ for wt in "${worktrees[@]:-}"; do
     fi
     [ -n "$blockers" ] && note "$name: $(paste -sd';' - <<<"$blockers") -- deleting the clone anyway (--force)"
     if [ "$DRY" = 1 ]; then
-      note "would delete standalone clone $name (nothing in it is missing from its remotes)"
+      if [ -n "$blockers" ]; then
+        note "would delete standalone clone $name"
+      else
+        note "would delete standalone clone $name (nothing in it is missing from its remotes)"
+      fi
       would_remove[$wt]=1
     else
       rm -rf "$wt"
