@@ -606,6 +606,45 @@ t_workspace_kept_while_a_worktree_is_kept() {
   closed w1
 }
 
+t_all_skips_listed_tasks_and_workspaces() {
+  new_case
+  mk_repo r
+  local t
+  for t in a b c d; do mk_wt "$t" r "$t" >/dev/null; done
+  # A workspace named in --except protects every container it has a pane in.
+  ws w9 "*code"
+  pane w9 w9:p1 "$ROOT/r"
+  pane w9 w9:p2 "$ROOT/.worktrees-herdr/c" idle
+  htd --all --except "b,code" --dry-run
+  rc_is 0
+  has "=== a"
+  has "=== d"
+  has "skip b (--except)"
+  has "skip c (--except)"
+  present "$ROOT/.worktrees-herdr/a/r"
+  htd --all --except "b,code"
+  rc_is 0
+  gone "$ROOT/.worktrees-herdr/a"
+  gone "$ROOT/.worktrees-herdr/d"
+  present "$ROOT/.worktrees-herdr/b/r"
+  present "$ROOT/.worktrees-herdr/c/r"
+}
+
+t_all_refuses_per_task_flags() {
+  new_case
+  mk_repo r
+  mk_wt a r a >/dev/null
+  htd --all --force
+  rc_is 1
+  has "--all refuses --force"
+  htd --all --approve "evidence"
+  rc_is 1
+  htd a --except b
+  rc_is 1
+  has "--except needs --all"
+  present "$ROOT/.worktrees-herdr/a/r"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then

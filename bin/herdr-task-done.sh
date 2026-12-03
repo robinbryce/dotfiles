@@ -6,6 +6,7 @@
 #   herdr-task-done <task-name>
 #   herdr-task-done <task-name> --dry-run
 #   herdr-task-done <task-name> --approve "<evidence>"   # then run it plain
+#   herdr-task-done --all [--except <task|workspace>,…] [--dry-run]
 #
 # Refuses to remove anything that still holds work, and says why. Re-runnable:
 # repos already torn down are simply absent. To discard everything regardless,
@@ -89,7 +90,7 @@ die() {
 note() { echo "herdr-task-done: $*" >&2; }
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 
 Options:
@@ -100,6 +101,11 @@ Options:
   --keep-workspace  leave the herdr workspace open
   --close-workspace close the workspace even though worktrees or clones were
                     kept (by default it stays open while anything is kept)
+  --all             run every container under .worktrees-herdr, one at a time,
+                    then summarise (refuses --force, --approve)
+  --except <list>   with --all: comma-separated task names or workspace labels
+                    to leave alone; a workspace protects every container it
+                    has a pane in
   --workspace-only  skip worktrees and the task dir; only close the workspace
                     (used by herdr-task-force-clean after it has done the rest)
   --approve <text>  record an approval marker for every worktree kept only for
@@ -119,6 +125,8 @@ FORCE=0
 KEEP_BRANCHES=0
 KEEP_WORKSPACE=0
 CLOSE_WORKSPACE=0
+ALL=0
+EXCEPT=""
 WORKSPACE_ONLY=0
 APPROVE=""
 NO_WIF=0
@@ -141,6 +149,11 @@ while [ $# -gt 0 ]; do
   --keep-branches) KEEP_BRANCHES=1 && shift ;;
   --keep-workspace) KEEP_WORKSPACE=1 && shift ;;
   --close-workspace) CLOSE_WORKSPACE=1 && shift ;;
+  --all) ALL=1 && shift ;;
+  --except)
+    EXCEPT="${2:?--except needs a comma-separated list}"
+    shift 2
+    ;;
   --workspace-only) WORKSPACE_ONLY=1 && shift ;;
   --approve)
     APPROVE="${2:?--approve needs the evidence text}"
@@ -161,12 +174,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 set -- "${args[@]:-}"
-
-[ $# -ge 1 ] && [ -n "${1:-}" ] || die "usage: herdr-task-done <task-name> (see --help)"
-TASK="$1"
-
-[[ "$TASK" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
-  die "task name '$TASK' must be lowercase kebab-case"
 
 # --- resolve the scope root (same precedence as herdr-task) ------------------
 
@@ -189,23 +196,6 @@ ROOT="${ROOT/#\~/$HOME}"
 # reached through a symlink (/tmp -> /private/tmp on macOS) would otherwise
 # never match the registration check below.
 ROOT="$(cd "$ROOT" && pwd -P)"
-
-TASK_DIR="$ROOT/.worktrees-herdr/$TASK"
-MARKER="$TASK_DIR/.closeout.json"
-note "scope root : $ROOT"
-note "task dir   : $TASK_DIR"
-[ "$DRY" = 1 ] && note "mode       : DRY RUN (nothing will be changed)"
-[ -n "$APPROVE" ] && note "mode       : APPROVE (record evidence; nothing removed)"
-
-# Are we running from inside the container we are about to take down? Then our
-# own worktree (and the workspace) cannot go yet -- see the reaper below.
-INSIDE=0
-cwd_phys="$(pwd -P 2>/dev/null || true)"
-case "$cwd_phys" in
-"$TASK_DIR" | "$TASK_DIR"/*) INSIDE=1 ;;
-esac
-# Never let this process itself sit in a directory it may delete.
-cd "$ROOT"
 
 # --- herdr session (needed early now: live-agent checks) ---------------------
 # Resolve which session to talk to, without requiring $HERDR_SESSION.
@@ -280,6 +270,97 @@ panes_outside() {
       | select((.cwd // "") as $c | ($c == $d or ($c | startswith($d + "/"))) | not)
       | "\(.pane_id) (\(.agent_status // "-")) \(.cwd // "-")"' || true
 }
+
+# --- --all: every container under .worktrees-herdr -----------------------------
+# One run per container, each a separate invocation of this script so every
+# rule above applies unchanged. The batch itself deletes nothing and keeps the
+# caller's cwd, so a container hosting the caller still defers to a reaper.
+
+# Containers --except protects, one per line: each listed name (a leading `*`
+# ignored), and every container in which a workspace so labelled has a pane --
+# naming a workspace means "leave alone whatever it is working in".
+excepted_tasks() {
+  local -a items=()
+  local i labels ids
+  IFS=',' read -r -a items <<<"$EXCEPT"
+  for i in "${items[@]}"; do
+    i="${i// /}"
+    [ -z "$i" ] || echo "${i#\*}"
+  done
+  [ "$HERDR_OK" = 1 ] && command -v jq >/dev/null 2>&1 || return 0
+  labels="$(for i in "${items[@]}"; do i="${i// /}"; [ -z "$i" ] || echo "${i#\*}"; done | jq -R . | jq -sc .)"
+  ids="$(herdr "${HERDR_ARGS[@]}" workspace list 2>/dev/null |
+    jq -c --argjson l "$labels" '[.result.workspaces[]?
+      | select((.label // "" | ltrimstr("*")) as $x | any($l[]; . == $x)) | .workspace_id]' || echo '[]')"
+  herdr "${HERDR_ARGS[@]}" pane list 2>/dev/null |
+    jq -r --argjson ids "$ids" --arg r "$ROOT/.worktrees-herdr/" '.result.panes[]?
+      | select(.workspace_id as $w | any($ids[]; . == $w)) | (.cwd // "") | select(startswith($r))
+      | ltrimstr($r) | split("/")[0]' || true
+}
+
+if [ "$ALL" = 1 ]; then
+  [ -z "${1:-}" ] || die "--all takes no task name"
+  [ "$FORCE" != 1 ] || die "--all refuses --force: force one task at a time"
+  [ -z "$APPROVE" ] || die "--all refuses --approve: evidence belongs to one task"
+  [ "$REAP" != 1 ] && [ "$WORKSPACE_ONLY" != 1 ] || die "--all refuses --reap and --workspace-only"
+  pass=(--root "$ROOT")
+  [ "$DRY" = 1 ] && pass+=(--dry-run)
+  [ "$KEEP_BRANCHES" = 1 ] && pass+=(--keep-branches)
+  [ "$KEEP_WORKSPACE" = 1 ] && pass+=(--keep-workspace)
+  [ "$CLOSE_WORKSPACE" = 1 ] && pass+=(--close-workspace)
+  [ "$NO_WIF" = 1 ] && pass+=(--no-wif)
+  except_tasks="$(excepted_tasks)"
+  summary=()
+  failed=0
+  for d in "$ROOT/.worktrees-herdr"/*/; do
+    [ -d "$d" ] || continue
+    t="$(basename "$d")"
+    if grep -qxF -- "$t" <<<"$except_tasks"; then
+      note "skip $t (--except)"
+      continue
+    fi
+    echo "=== $t" >&2
+    if out="$("$SELF" "$t" "${pass[@]}" 2>&1)"; then rc=0; else rc=$?; fi
+    grep -vE '^herdr-task-done: (scope root|task dir) +:' <<<"$out" >&2 || true
+    last="$(awk '/^herdr-task-done: done -- / {l = $0; sub(/^herdr-task-done: done -- /, "", l)} END {print l}' <<<"$out")"
+    if [ "$rc" = 0 ]; then
+      summary+=("$t: ${last:-?}")
+    else
+      summary+=("$t: FAILED (exit $rc)")
+      failed=$((failed + 1))
+    fi
+  done
+  note "--all summary:"
+  for s in "${summary[@]}"; do echo "    $s" >&2; done
+  [ "$failed" = 0 ] || exit 1
+  exit 0
+fi
+[ -z "$EXCEPT" ] || die "--except needs --all"
+
+# --- the task ------------------------------------------------------------------
+
+[ $# -ge 1 ] && [ -n "${1:-}" ] || die "usage: herdr-task-done <task-name> (see --help)"
+TASK="$1"
+
+[[ "$TASK" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
+  die "task name '$TASK' must be lowercase kebab-case"
+
+TASK_DIR="$ROOT/.worktrees-herdr/$TASK"
+MARKER="$TASK_DIR/.closeout.json"
+note "scope root : $ROOT"
+note "task dir   : $TASK_DIR"
+[ "$DRY" = 1 ] && note "mode       : DRY RUN (nothing will be changed)"
+[ -n "$APPROVE" ] && note "mode       : APPROVE (record evidence; nothing removed)"
+
+# Are we running from inside the container we are about to take down? Then our
+# own worktree (and the workspace) cannot go yet -- see the reaper below.
+INSIDE=0
+cwd_phys="$(pwd -P 2>/dev/null || true)"
+case "$cwd_phys" in
+"$TASK_DIR" | "$TASK_DIR"/*) INSIDE=1 ;;
+esac
+# Never let this process itself sit in a directory it may delete.
+cd "$ROOT"
 
 # --- reaper: wait for the session that spawned us to leave -------------------
 if [ "$REAP" = 1 ]; then
