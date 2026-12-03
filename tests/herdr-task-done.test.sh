@@ -216,11 +216,13 @@ pane() {
 }
 
 # Run the script from <dir> (default: outside the scope root). Sets OUT and RC.
+# HERDR_SESSION is "test" unless $HTD_SESSION says otherwise (empty: the
+# script has to find the session itself).
 htd_in() {
   local dir="$1"
   shift
   set +e
-  OUT="$(cd "$dir" && env HERDR_SESSION=test "$SCRIPT" "$@" --root "$ROOT" 2>&1)"
+  OUT="$(cd "$dir" && env HERDR_SESSION="${HTD_SESSION-test}" "$SCRIPT" "$@" --root "$ROOT" 2>&1)"
   RC=$?
   set -e
 }
@@ -343,6 +345,11 @@ t_live_agent_worktree_kept() {
   wt="$(mk_wt t1 r t1)"
   ws w1 t1
   pane w1 w1:p2 "$wt" idle
+  # An unreadable agent list cannot show that no agent is working there.
+  HTD_HERDR_FAIL='agent list' htd t1
+  present "$wt"
+  has "r: cannot read the herdr agent list"
+  not_closed w1
   htd t1
   present "$wt"
   has "live agent in this worktree: w1:p2 (idle, test agent)"
@@ -813,6 +820,11 @@ t_all_skips_listed_tasks_and_workspaces() {
   has "skip b (--except)"
   has "skip c (--except)"
   present "$ROOT/.worktrees-herdr/a/r"
+  # The sweep finds the session once and hands it to every child: a child
+  # left to find it again is blind once a second session has started.
+  HTD_SESSION='' htd --all --except "b, the code" --dry-run
+  rc_is 0
+  [ "$(grep -c '(auto-detected)' <<<"$OUT")" = 1 ] || fail "session resolved more than once"
   htd --all --except "b, the code"
   rc_is 0
   gone "$ROOT/.worktrees-herdr/a"

@@ -71,7 +71,8 @@
 # (that breaks the session), nor is the task dir while an agent sits at its
 # root, and the workspace is not closed while a live agent remains in the
 # container. Run from inside the container, those steps are deferred to a
-# detached reaper instead of refused.
+# detached reaper instead of refused. An agent list that cannot be read keeps
+# all three: it cannot show there is no agent.
 #
 # The task dir itself goes once every worktree has gone: the .envrc is deleted
 # only when it is exactly what herdr-task generated (a hand-edited one is kept
@@ -242,15 +243,19 @@ if command -v herdr >/dev/null 2>&1; then resolve_session || true; fi
 
 # Live agents whose cwd is under <dir>: "<pane> (<status>, <title>)<TAB>cwd"
 # per line -- the pane id is what you close to let a kept worktree go (agents
-# carry no name). Empty when the session is unreachable (then nothing can be
-# known, and nothing is assumed).
+# carry no name). Empty when no session was found (then nothing can be known,
+# and nothing is assumed). Fails when the session was found but its agent
+# list cannot be read: that cannot show there is none, so callers keep.
+NO_AGENT_LIST="cannot read the herdr agent list -- a live agent cannot be ruled out"
 live_agents_under() {
   [ "$HERDR_OK" = 1 ] || return 0
   command -v jq >/dev/null 2>&1 || return 0
-  herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null |
-    jq -r --arg d "$1" '.result.agents[]? | select(((.cwd // "") == $d) or ((.cwd // "") | startswith($d + "/")))
+  local json
+  json="$(herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null)" || return 1
+  jq -r --arg d "$1" '(.result.agents // error("no agent list"))[]
+      | select(((.cwd // "") == $d) or ((.cwd // "") | startswith($d + "/")))
       | "\(.pane_id // "-") (\(.agent_status // "?")\((.terminal_title_stripped // "")[0:40]
-          | if . == "" then "" else ", " + . end))\t\(.cwd)"' 2>/dev/null || true
+          | if . == "" then "" else ", " + . end))\t\(.cwd)"' <<<"$json" 2>/dev/null
 }
 
 agents_oneline() { tr '\t' ' ' <<<"$1" | paste -sd ';' - ; }
@@ -338,6 +343,9 @@ if [ "$ALL" = 1 ]; then
     ! herdr "${HERDR_ARGS[@]}" agent list 2>/dev/null | jq -e '.result.agents' >/dev/null 2>&1; then
     die "--all needs a reachable herdr session and jq, to see live agents and resolve --except workspace labels; set HERDR_SESSION"
   fi
+  # Each child resolves the session afresh. Hand it this one: a child that
+  # finds a second session started mid-sweep would otherwise see no agents.
+  export HERDR_SESSION="${HERDR_SESSION:-${HERDR_ARGS[1]}}"
   pass=(--root "$ROOT")
   [ "$DRY" = 1 ] && pass+=(--dry-run)
   [ "$KEEP_BRANCHES" = 1 ] && pass+=(--keep-branches)
@@ -402,7 +410,7 @@ if [ "$REAP" = 1 ]; then
   note "reap       : waiting up to ${WAIT}s for live agents to leave $TASK_DIR"
   waited=0
   while :; do
-    la="$(live_agents_under "$TASK_DIR")"
+    la="$(live_agents_under "$TASK_DIR")" || la="($NO_AGENT_LIST)"
     [ -n "$la" ] || break
     if [ "$waited" -ge "$WAIT" ]; then
       die "reap: gave up after ${WAIT}s; still live: $(agents_oneline "$la")"
@@ -603,7 +611,10 @@ for wt in "${worktrees[@]:-}"; do
       continue
     fi
     blockers="$(clone_blockers "$wt")"
-    live="$(live_agents_under "$(cd "$wt" && pwd -P)")"
+    if ! live="$(live_agents_under "$(cd "$wt" && pwd -P)")"; then
+      [ "$FORCE" = 1 ] || blockers="$NO_AGENT_LIST${blockers:+$'\n'$blockers}"
+      live=""
+    fi
     if [ -n "$live" ] && [ "$FORCE" != 1 ]; then
       if [ "$INSIDE" = 1 ] && [ -z "$blockers" ]; then
         deferred+=("$wt")
@@ -759,7 +770,10 @@ for wt in "${worktrees[@]:-}"; do
 
   # B2: a live agent is working in this worktree. From inside the container
   # that is (at least) us: defer to the reaper. From outside: keep, and say who.
-  live="$(live_agents_under "$wt_phys")"
+  if ! live="$(live_agents_under "$wt_phys")"; then
+    [ "$FORCE" = 1 ] || reason="$NO_AGENT_LIST${reason:+; $reason}"
+    live=""
+  fi
   if [ -n "$live" ] && [ "$FORCE" != 1 ]; then
     if [ "$INSIDE" = 1 ]; then
       if [ -z "$reason" ]; then
@@ -916,13 +930,16 @@ elif [ -d "$TASK_DIR" ]; then
     done
     # An agent whose cwd is the task dir itself (a session started at the
     # container root) would be left standing in a deleted directory.
-    root_agents="$(live_agents_under "$TASK_DIR")"
+    root_agents_read=1
+    root_agents="$(live_agents_under "$TASK_DIR")" || root_agents_read=0
     if [ ${#leftovers[@]} -gt 0 ]; then
       note "task dir kept -- holds files herdr-task did not create:"
       for l in "${leftovers[@]}"; do echo "    $l" >&2; done
       # A kept item like a kept worktree: it keeps the workspace open too.
       KEPT_REASONS+=("task dir: holds ${#leftovers[@]} file(s) herdr-task did not create (listed above)")
       kept=$((kept + 1))
+    elif [ "$root_agents_read" = 0 ] && [ "$FORCE" != 1 ]; then
+      note "task dir kept -- $NO_AGENT_LIST"
     elif [ -n "$root_agents" ] && [ "$FORCE" != 1 ]; then
       if [ "$INSIDE" = 1 ]; then
         deferred+=("$TASK_DIR")
@@ -943,11 +960,14 @@ fi
 # Closing the workspace closes every tab in it, so there is nothing to
 # enumerate. Needs the socket, which only exists inside a herdr session.
 
-live_all="$(live_agents_under "$TASK_DIR")"
+live_all_read=1
+live_all="$(live_agents_under "$TASK_DIR")" || live_all_read=0
 if [ "$KEEP_WORKSPACE" = 1 ]; then
   note "workspace kept (--keep-workspace)"
 elif [ ${#deferred[@]} -gt 0 ]; then
   note "workspace kept for now -- closed by the reaper once this session has left"
+elif [ "$live_all_read" = 0 ] && [ "$FORCE" != 1 ]; then
+  note "workspace kept -- $NO_AGENT_LIST"
 elif [ -n "$live_all" ] && [ "$FORCE" != 1 ]; then
   note "workspace kept -- live agent(s) in the container: $(agents_oneline "$live_all")"
 elif [ "$kept" -gt 0 ] && [ "$CLOSE_WORKSPACE" != 1 ]; then
