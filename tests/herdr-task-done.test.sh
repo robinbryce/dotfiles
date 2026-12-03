@@ -840,6 +840,19 @@ t_task_dir_kept_under_an_agent_at_its_root() {
   present "$ROOT/.worktrees-herdr/t1"
   has "task dir kept -- agent(s) have their cwd in it"
   not_closed w1
+  # With nothing else left to keep it, an unreadable agent list keeps the
+  # task dir and the workspace, and the reaper waits on it.
+  HTD_HERDR_FAIL='agent list' htd t1
+  rc_is 0
+  present "$ROOT/.worktrees-herdr/t1"
+  has "task dir kept -- cannot read the herdr agent list"
+  has "workspace kept -- cannot read the herdr agent list"
+  not_closed w1
+  HTD_HERDR_FAIL='agent list' htd t1 --reap --wait 0
+  rc_is 1
+  has "reap: gave up after 0s"
+  present "$ROOT/.worktrees-herdr/t1"
+  not_closed w1
   ! grep -qF -- "mark --stream t1" "$HTD_WIF_LOG" || fail "wif stream closed under a live agent"
 }
 
