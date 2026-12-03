@@ -32,6 +32,10 @@
 #   * Tabs are NOT enumerated. `herdr workspace close` closes the workspace and
 #     everything in it, so tab discovery would be effort spent to no end -- and
 #     would desync if tabs were added or closed manually.
+#   * The workspace is found by its label (the task name, a leading `*`
+#     allowed) or because every one of its panes sits inside the task dir, so
+#     a renamed workspace is still found. One with any pane outside the task
+#     dir is never closed, --force included: that pane is another task's work.
 #
 # The safety check, and why it is not `git branch -d`:
 #   Everything here is squash-merged, so git cannot see a merged task branch as
@@ -246,6 +250,29 @@ live_agents_under() {
 }
 
 agents_oneline() { tr '\t' ' ' <<<"$1" | paste -sd ';' - ; }
+
+# Workspaces that belong to this task, one id per line: labelled with the task
+# name (a leading `*` allowed), or with every pane inside the task dir -- a
+# workspace renamed after herdr-task made it.
+task_workspaces() {
+  {
+    herdr "${HERDR_ARGS[@]}" workspace list 2>/dev/null |
+      jq -r --arg l "$TASK" '.result.workspaces[]? | select(.label == $l or .label == ("*" + $l)) | .workspace_id'
+    herdr "${HERDR_ARGS[@]}" pane list 2>/dev/null |
+      jq -r --arg d "$TASK_DIR" 'def inside: . == $d or startswith($d + "/");
+        [.result.panes[]? | select(.workspace_id != null)] | group_by(.workspace_id)[]
+        | select(all(.[]; (.cwd // "") | inside)) | .[0].workspace_id'
+  } | awk 'NF && !seen[$0]++' || true
+}
+
+# Panes of workspace <ws> whose cwd is outside the task dir: closing the
+# workspace would end whatever runs there, and that is not this task's to end.
+panes_outside() {
+  herdr "${HERDR_ARGS[@]}" pane list --workspace "$1" 2>/dev/null |
+    jq -r --arg d "$TASK_DIR" '.result.panes[]?
+      | select((.cwd // "") as $c | ($c == $d or ($c | startswith($d + "/"))) | not)
+      | "\(.pane_id) (\(.agent_status // "-")) \(.cwd // "-")"' || true
+}
 
 # --- reaper: wait for the session that spawned us to leave -------------------
 if [ "$REAP" = 1 ]; then
@@ -747,26 +774,29 @@ elif [ ${#deferred[@]} -gt 0 ]; then
 elif [ -n "$live_all" ] && [ "$FORCE" != 1 ]; then
   note "workspace kept -- live agent(s) in the container: $(agents_oneline "$live_all")"
 elif [ "$HERDR_OK" != 1 ]; then
-  echo "  herdr --session <name> workspace list | jq -r '.result.workspaces[] | select(.label==\"$TASK\") | .workspace_id' | xargs -r herdr --session <name> workspace close" >&2
+  echo "  herdr --session <name> workspace list | jq -r '.result.workspaces[] | select(.label==\"$TASK\" or .label==\"*$TASK\") | .workspace_id' | xargs -r herdr --session <name> workspace close" >&2
 elif ! command -v jq >/dev/null 2>&1; then
   note "jq not on PATH -- close the workspace manually"
 else
-  # jq picks the first match itself; a trailing `head -n1` would SIGPIPE jq
-  # under pipefail when several workspaces share the label.
-  ws="$(herdr "${HERDR_ARGS[@]}" workspace list 2>/dev/null |
-    jq -r --arg l "$TASK" '[.result.workspaces[] | select(.label==$l) | .workspace_id] | first // empty' || true)"
-  if [ -z "$ws" ]; then
-    note "no herdr workspace labelled '$TASK'"
-  elif [ "$DRY" = 1 ]; then
-    note "would close workspace $ws"
-  else
-    [ -z "$live_all" ] || note "closing workspace $ws over live agent(s) (--force): $(agents_oneline "$live_all")"
-    if herdr "${HERDR_ARGS[@]}" workspace close "$ws" >/dev/null 2>&1; then
-      note "closed workspace $ws"
+  workspaces="$(task_workspaces)"
+  [ -n "$workspaces" ] ||
+    note "no herdr workspace for '$TASK' (labelled with it, or with every pane inside the task dir)"
+  for ws in $workspaces; do
+    outside="$(panes_outside "$ws")"
+    if [ -n "$outside" ]; then
+      # Even under --force: those panes are another task's work.
+      note "workspace $ws kept -- it has pane(s) outside the task dir: $(paste -sd';' - <<<"$outside" | sed 's/;/; /g')"
+    elif [ "$DRY" = 1 ]; then
+      note "would close workspace $ws"
     else
-      note "could not close workspace $ws"
+      [ -z "$live_all" ] || note "closing workspace $ws over live agent(s) (--force): $(agents_oneline "$live_all")"
+      if herdr "${HERDR_ARGS[@]}" workspace close "$ws" >/dev/null 2>&1; then
+        note "closed workspace $ws"
+      else
+        note "could not close workspace $ws"
+      fi
     fi
-  fi
+  done
 fi
 
 # --- wif stream (B5) -----------------------------------------------------------

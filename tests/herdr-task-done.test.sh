@@ -553,6 +553,39 @@ t_inside_run_at_the_root_defers_the_task_dir() {
   has "would defer t1 to a detached reaper"
 }
 
+t_workspace_with_a_pane_outside_the_task_kept() {
+  new_case
+  mk_repo r
+  local wt
+  wt="$(mk_wt t1 r t1)"
+  ws w1 t1
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+  pane w1 w1:p2 "$ROOT/.worktrees-herdr/other/r" idle
+  htd t1
+  gone "$wt"
+  not_closed w1
+  has "workspace w1 kept -- it has pane(s) outside the task dir: w1:p2"
+  htd t1 --workspace-only --force
+  not_closed w1
+}
+
+t_starred_and_renamed_workspaces_closed() {
+  new_case
+  mk_repo r
+  mk_wt t1 r t1 >/dev/null
+  ws w1 "*t1"
+  pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+  ws w2 renamed
+  pane w2 w2:p1 "$ROOT/.worktrees-herdr/t1"
+  pane w2 w2:p2 "$ROOT/.worktrees-herdr/t1/r"
+  ws w3 elsewhere
+  pane w3 w3:p1 "$ROOT/r"
+  htd t1
+  closed w1
+  closed w2
+  not_closed w3
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
