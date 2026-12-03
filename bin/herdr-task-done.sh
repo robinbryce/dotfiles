@@ -271,11 +271,14 @@ task_workspaces() {
 
 # Panes of workspace <ws> whose cwd is outside the task dir: closing the
 # workspace would end whatever runs there, and that is not this task's to end.
+# Fails when the pane list cannot be read, which proves nothing about where
+# the panes are.
 panes_outside() {
-  herdr "${HERDR_ARGS[@]}" pane list --workspace "$1" 2>/dev/null |
-    jq -r --arg d "$TASK_DIR" '.result.panes[]?
+  local json
+  json="$(herdr "${HERDR_ARGS[@]}" pane list --workspace "$1" 2>/dev/null)" || return 1
+  jq -r --arg d "$TASK_DIR" '(.result.panes // error("no pane list"))[]
       | select((.cwd // "") as $c | ($c == $d or ($c | startswith($d + "/"))) | not)
-      | "\(.pane_id) (\(.agent_status // "-")) \(.cwd // "-")"' || true
+      | "\(.pane_id) (\(.agent_status // "-")) \(.cwd // "-")"' <<<"$json" 2>/dev/null
 }
 
 # --- --all: every container under .worktrees-herdr -----------------------------
@@ -935,8 +938,9 @@ else
   [ -n "$workspaces" ] ||
     note "no herdr workspace for '$TASK' (labelled with it, or with every pane inside the task dir)"
   for ws in $workspaces; do
-    outside="$(panes_outside "$ws")"
-    if [ -n "$outside" ]; then
+    if ! outside="$(panes_outside "$ws")"; then
+      note "workspace $ws kept -- could not read its panes, so one outside the task dir cannot be ruled out"
+    elif [ -n "$outside" ]; then
       # Even under --force: those panes are another task's work.
       note "workspace $ws kept -- it has pane(s) outside the task dir: $(paste -sd';' - <<<"$outside" | sed 's/;/; /g')"
     elif [ "$DRY" = 1 ]; then

@@ -700,9 +700,13 @@ t_workspace_with_a_pane_outside_the_task_kept() {
   wt="$(mk_wt t1 r t1)"
   ws w1 t1
   pane w1 w1:p1 "$ROOT/.worktrees-herdr/t1"
+  # An unreadable pane list cannot show that no pane is outside.
+  HTD_HERDR_FAIL='pane list --workspace*' htd t1
+  gone "$wt"
+  not_closed w1
+  has "workspace w1 kept -- could not read its panes"
   pane w1 w1:p2 "$ROOT/.worktrees-herdr/other/r" idle
   htd t1
-  gone "$wt"
   not_closed w1
   has "workspace w1 kept -- it has pane(s) outside the task dir: w1:p2"
   htd t1 --workspace-only --force
