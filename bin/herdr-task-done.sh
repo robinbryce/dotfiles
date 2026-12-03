@@ -440,7 +440,7 @@ declare -A approve_sha=()
 
 HAVE_GH=0
 command -v gh >/dev/null 2>&1 && HAVE_GH=1
-[ "$HAVE_GH" = 1 ] || note "gh not on PATH -- cannot check pull requests; anything ahead of its default branch will be kept"
+[ "$HAVE_GH" = 1 ] || note "gh not on PATH -- cannot check pull requests; a branch ahead of its default branch, and a standalone clone with any branch, will be kept"
 
 # --- discover ----------------------------------------------------------------
 
@@ -601,7 +601,12 @@ clone_blockers() {
     echo "submodules not pristine: dirty, off their recorded commits, or holding commits no remote has"
   fi
   # Work in flight, as for a worktree: a branch that is an OPEN PR's head.
-  if [ "$HAVE_GH" = 1 ]; then
+  # Without gh, as with a failing one, nothing shows there is none.
+  if [ "$HAVE_GH" != 1 ]; then
+    if [ -n "$(git -C "$c" for-each-ref --count=1 --format=x refs/heads 2>/dev/null)" ]; then
+      echo "gh not on PATH -- cannot check open PRs"
+    fi
+  else
     local b open
     while IFS= read -r b; do
       [ -n "$b" ] || continue
@@ -755,7 +760,10 @@ for wt in "${worktrees[@]:-}"; do
           fi
         fi
       elif [ "$ahead" != "0" ]; then
-        reason="$ahead commit(s) ahead of origin/$base (no gh to confirm they merged)"
+        # As with a failing gh, nothing shows that no OPEN PR has this branch
+        # as head. So this reason is not the unmerged class below: being
+        # pushed, or an approval marker, does not lift it.
+        reason="gh not on PATH -- cannot check open PRs ($ahead commit(s) ahead of $base)"
       fi
 
       # The unmerged-commits class of reason -- the only one evidence can lift.

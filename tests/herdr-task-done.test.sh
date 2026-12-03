@@ -188,6 +188,31 @@ commit_in() {
   git -C "$1" rev-parse HEAD
 }
 
+# <tool>…: a $PATH on which none of these tools is found. Each dir that holds
+# one is replaced by a dir of links to everything else it holds.
+path_without() {
+  local d t f s out=""
+  local -a dirs=()
+  IFS=: read -r -a dirs <<<"$PATH"
+  for d in "${dirs[@]}"; do
+    for t in "$@"; do
+      [ -e "$d/$t" ] || continue
+      s="$T/path-without/$(IFS=,; echo "$*")$d"
+      if [ ! -d "$s" ]; then
+        mkdir -p "$s"
+        for f in "$d"/*; do
+          case " $* " in *" ${f##*/} "*) continue ;; esac
+          ln -s "$f" "$s/"
+        done
+      fi
+      d="$s"
+      break
+    done
+    out="${out:+$out:}$d"
+  done
+  echo "$out"
+}
+
 jq_state() {
   local f="$1"
   shift
@@ -319,6 +344,10 @@ t_open_pr_kept() {
   HTD_GH_FAIL='*' htd t1
   present "$wt"
   has "r: gh failed -- cannot check open PRs"
+  # Nor can a gh that is not there.
+  PATH="$(path_without gh)" htd t1
+  present "$wt"
+  has "r: gh not on PATH -- cannot check open PRs"
   htd t1
   present "$wt"
   has "open PR #5 still has this branch as head"
@@ -720,6 +749,9 @@ t_clone_holding_an_open_pr_branch_kept() {
   HTD_GH_FAIL='*' htd t1
   present "$cl"
   has "r-clone: standalone clone kept -- gh failed -- cannot check open PRs"
+  PATH="$(path_without gh)" htd t1
+  present "$cl"
+  has "r-clone: standalone clone kept -- gh not on PATH -- cannot check open PRs"
   htd t1
   present "$cl"
   has "open PR #11 has its branch feature as head"
