@@ -556,29 +556,32 @@ t_pristine_submodules_removed() {
 # superproject branch is pushed where the row moves the recorded commit.
 # clone-* rows hold the submodule in a standalone clone instead.
 t_submodule_holding_work_kept() {
-  local row wt sm
-  for row in stash local-branch deinit local-tag stale-tracking-ref unconfigured-remote-ref \
-    clone-stash clone-orphaned-modules; do
+  local row wt sm s
+  for row in stash local-branch deinit deinit-named-objects local-tag stale-tracking-ref \
+    unconfigured-remote-ref clone-stash clone-orphaned-modules; do
     new_case "$row"
-    mk_repo sub
+    # Named lib/objects, its git dir is modules/lib/objects: an object store's name.
+    s=sub
+    [ "$row" != deinit-named-objects ] || s=objects
+    mk_repo "$s"
     mk_repo r
-    add_submodule r sub
+    add_submodule r "$s"
     case "$row" in
     clone-*) wt="$(mk_clone t1 r)" ;;
     *) wt="$(mk_wt t1 r t1)" ;;
     esac
-    sm="$wt/lib/sub"
+    sm="$wt/lib/$s"
     git -C "$wt" submodule update -q --init 2>/dev/null
     case "$row" in
     stash | clone-stash)
       echo wip >"$sm/wip"
       git -C "$sm" stash push -q -u -m wip
       ;;
-    local-branch | deinit | clone-orphaned-modules)
+    local-branch | deinit | deinit-named-objects | clone-orphaned-modules)
       git -C "$sm" checkout -q -b local
       commit_in "$sm" local >/dev/null
       git -C "$sm" checkout -q -
-      [ "$row" = local-branch ] || git -C "$wt" submodule deinit -q -f lib/sub
+      [ "$row" = local-branch ] || git -C "$wt" submodule deinit -q -f "lib/$s"
       if [ "$row" = clone-orphaned-modules ]; then
         # The superproject drops the submodule and the clone follows: its
         # checkout has no submodule left, but .git/modules still holds one.

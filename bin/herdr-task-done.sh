@@ -535,12 +535,16 @@ submodules_pristine() {
   if grep -q '^[+U]' <<<"$st"; then return 1; fi
   mods="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)/modules"
   if [ -d "$mods" ]; then
-    # Every git dir at any depth (submodule names nest: lib/sub, a/modules/b).
+    # Every git dir at any depth (submodule names nest: lib/sub, a/modules/b),
+    # found by its object store. Never -prune on the name: a submodule named
+    # lib/objects has its git dir at modules/lib/objects, and pruning there
+    # hides its store, modules/lib/objects/objects. The HEAD test drops dirs
+    # that only bear the name.
     while IFS= read -r m; do
       m="${m%/objects}"
       [ -f "$m/HEAD" ] || continue
       gitdir_pushed "$m" || return 1
-    done < <(find "$mods" -type d -name objects -prune)
+    done < <(find "$mods" -type d -name objects)
   fi
   [ -z "$(git -C "$1" submodule foreach --recursive --quiet \
     'git status --porcelain --untracked-files=all --ignore-submodules=none' 2>/dev/null)" ] || return 1
