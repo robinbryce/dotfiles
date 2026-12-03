@@ -356,19 +356,43 @@ t_uninitialised_submodules_removed() {
 
 # --- cases: gaps found closing out .worktrees-herdr on 2026-12-02 ---------------
 
-t_branch_deleted_on_github_is_not_pushed() {
-  new_case
-  mk_repo r
-  local wt
-  wt="$(mk_wt t1 r t1)"
-  commit_in "$wt" one >/dev/null
-  git -C "$wt" push -q origin t1
-  # Deleted on the remote; the clone's origin/t1 is now a stale tracking ref.
-  git -C "$C/origins/r.git" update-ref -d refs/heads/t1
-  htd t1
-  present "$wt"
-  lacks "(pushed)"
-  has "no MERGED PR at this head"
+# "Pushed" means on a remote now, and a remote that is not just another local
+# copy. Each row pushes the branch somewhere that no longer counts.
+t_not_pushed_now_kept() {
+  local row wt
+  for row in deleted-on-origin deleted-on-second-remote local-path-remote local-path-origin; do
+    new_case "$row"
+    mk_repo r
+    wt="$(mk_wt t1 r t1)"
+    commit_in "$wt" one >/dev/null
+    case "$row" in
+    deleted-on-origin)
+      # Deleted on the remote; the clone's origin/t1 is now a stale tracking ref.
+      git -C "$wt" push -q origin t1
+      git -C "$C/origins/r.git" update-ref -d refs/heads/t1
+      ;;
+    deleted-on-second-remote)
+      git init -q --bare "$C/origins/fork.git"
+      git config --global "url.$C/origins/fork.git.insteadOf" "$(origin_url fork)"
+      git -C "$wt" remote add fork "$(origin_url fork)"
+      git -C "$wt" push -q fork t1
+      git -C "$C/origins/fork.git" update-ref -d refs/heads/t1
+      ;;
+    local-path-remote)
+      git init -q --bare "$C/copy.git"
+      git -C "$wt" remote add copy "$C/copy.git"
+      git -C "$wt" push -q copy t1
+      ;;
+    local-path-origin)
+      git -C "$wt" remote set-url origin "$C/origins/r.git"
+      git -C "$wt" push -q origin t1
+      ;;
+    esac
+    htd t1
+    present "$wt"
+    lacks "(pushed)"
+    has "no MERGED PR at this head"
+  done
 }
 
 t_merged_under_another_branch_name_removed() {

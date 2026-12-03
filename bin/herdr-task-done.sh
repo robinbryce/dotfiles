@@ -53,8 +53,9 @@
 #   Anything else is reported and left alone.
 #
 # A worktree is ALSO removable when its HEAD is reachable from any pushed
-# remote branch (the content is on origin, whatever the branch is called; the
-# fetch prunes, so a branch deleted on GitHub no longer counts), or
+# remote branch (the content is on origin, whatever the branch is called; every
+# remote is fetched with --prune, so a branch deleted on GitHub no longer
+# counts, and a remote that is a local path never does), or
 # when an approval marker (.closeout.json, written by --approve) names its
 # exact HEAD. Neither overrides a dirty tree, an OPEN PR, or a live agent.
 #
@@ -534,7 +535,7 @@ declare -a deferred=()
 # otherwise a dry run on a fully clean task reports the dir as kept while the
 # real run removes it.
 declare -A would_remove=()
-# Per checkout: "ok" once `git fetch --prune` has succeeded this run, "failed"
+# Per checkout: "ok" once `git fetch --all --prune` has succeeded this run, "failed"
 # when it could not. B1 below trusts remote-tracking branches only after "ok".
 declare -A FETCHED=()
 
@@ -617,9 +618,10 @@ for wt in "${worktrees[@]:-}"; do
   # the default branch.
   if [ -z "$reason" ]; then
     # --prune: a branch deleted on GitHub otherwise lingers as origin/<b>, and
-    # B1 would call a worktree "pushed" whose only copy is about to go.
+    # B1 would call a worktree "pushed" whose only copy is about to go. --all:
+    # B1 looks at every remote, so every remote's branches must be current.
     if [ -z "${FETCHED[$main]:-}" ]; then
-      if git -C "$main" fetch --prune origin --quiet 2>/dev/null; then
+      if git -C "$main" fetch --all --prune --quiet 2>/dev/null; then
         FETCHED[$main]=ok
       else
         FETCHED[$main]=failed
@@ -671,11 +673,18 @@ for wt in "${worktrees[@]:-}"; do
         fi
       fi
       if [ "$unmerged" = 1 ]; then
-        # B1: on origin under ANY branch name -> the content is not only here.
+        # B1: on a remote under ANY branch name -> the content is not only here.
+        # A remote that is a local path is only another local copy.
         on_remote=""
         if [ "${FETCHED[$main]:-}" = ok ]; then
-          on_remote="$(git -C "$main" branch -r --contains "$head_sha" 2>/dev/null |
-            awk '$1 !~ /HEAD/ {print $1; exit}' || true)"
+          while read -r key url; do
+            case "$url" in /* | .* | \~* | file:*) continue ;; esac
+            key="${key#remote.}"
+            on_remote="$(git -C "$main" for-each-ref --contains "$head_sha" \
+              --format='%(refname:lstrip=2)' "refs/remotes/${key%.url}/" 2>/dev/null |
+              awk '!/\/HEAD$/ && !f {print; f = 1}')"
+            [ -z "$on_remote" ] || break
+          done < <(git -C "$main" config --get-regexp '^remote\..*\.url$' 2>/dev/null || true)
         else
           reason="$reason (fetch failed, so remote branches were not checked)"
         fi
