@@ -30,6 +30,7 @@ tap "rjyo/moshi"
 brew "rjyo/moshi/moshi-hook"
 brew "neovim"
 brew "openssh"
+brew "opentofu"      # tofu: infra-flip OpenTofu roots (fmt/validate/plan locally)
 brew "ripgrep"
 brew "rustup"
 # tailscale — open-source tailscaled (CLI + daemon). On macOS this is the
