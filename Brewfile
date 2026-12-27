@@ -16,6 +16,7 @@ brew "git"
 tap "withgraphite/tap"
 brew "withgraphite/tap/graphite"
 brew "git-lfs"
+brew "gitleaks"   # secret scan for park commits
 brew "gnu-sed"
 # herdr — tmux-like, agent-aware multiplexer. Installed alongside tmux, not
 # replacing it; config/herdr/config.toml + bin/herdr-nav.sh keep the

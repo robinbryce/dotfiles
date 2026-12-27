@@ -547,7 +547,18 @@ Two ways to take a task workspace down, one safe and one not:
 herdr-task-done <task> [--dry-run]           # keeps anything that still holds work
 herdr-task-force-clean <task> [--dry-run]    # discards everything, on the record
 herdr-task-done --all --except <task|workspace>,… [--dry-run]   # a sweep
+herdr-task-done <task> --park <dir> [--dry-run]   # park: tear down despite open PRs
 ```
+
+`--park <dir>` is for the `park` tool, which has already pushed every branch and
+written a park record to `<dir>` (absolute, must hold `AGENTS.md`). With it, an
+OPEN PR whose head equals the worktree's (or clone branch's) local HEAD no longer
+keeps the checkout, because the PR head on GitHub is the remote home; an open PR
+at a different head still keeps it, with the reason
+`open PR #N head <oid7> differs from local HEAD <oid7>`. Dirty trees, live agents
+and every other gate are unchanged, and the wif stream is marked
+`parked --backing park:<dir>` instead of closed. It is refused with `--all`, and
+forwarded to the detached reaper.
 
 [`herdr-task-done`](../bin/herdr-task-done.sh) discovers the task's worktrees
 from the task dir (never re-specified), and removes each one only when it is

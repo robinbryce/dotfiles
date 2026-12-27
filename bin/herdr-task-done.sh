@@ -7,6 +7,7 @@
 #   herdr-task-done <task-name> --dry-run
 #   herdr-task-done <task-name> --approve "<evidence>"   # then run it plain
 #   herdr-task-done --all [--except <task|workspace>,…] [--dry-run]
+#   herdr-task-done <task-name> --park <dir>   # park: open PRs at local HEAD do not keep it
 #
 # Refuses to remove anything that still holds work, and says why. Re-runnable:
 # repos already torn down are simply absent. To discard everything regardless,
@@ -100,7 +101,7 @@ die() {
 note() { echo "herdr-task-done: $*" >&2; }
 
 usage() {
-  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 
 Options:
@@ -121,6 +122,11 @@ Options:
                     (used by herdr-task-force-clean after it has done the rest)
   --approve <text>  record an approval marker for every worktree kept only for
                     unmerged commits, with <text> as the evidence; change nothing
+  --park <dir>      the container is being parked into <dir> (absolute, holds
+                    AGENTS.md): an OPEN PR whose head equals the local HEAD no
+                    longer keeps a worktree or clone (the PR head is the remote
+                    home); a different head still does. The wif stream is
+                    marked parked (backing park:<dir>) instead of closed.
   --no-wif          do not close the wif stream
   --reap            (internal) wait until no live agent remains in the
                     container, then proceed; spawned detached by an inside run
@@ -141,6 +147,7 @@ EXCEPT=""
 WORKSPACE_ONLY=0
 APPROVE=""
 NO_WIF=0
+PARK=
 REAP=0
 WAIT="${HERDR_TASK_DONE_WAIT:-7200}"
 SELF="$0"
@@ -171,6 +178,10 @@ while [ $# -gt 0 ]; do
     shift 2
     ;;
   --no-wif) NO_WIF=1 && shift ;;
+  --park)
+    PARK="${2:?--park needs a directory}"
+    shift 2
+    ;;
   --reap) REAP=1 && shift ;;
   --wait)
     WAIT="${2:?--wait needs seconds}"
@@ -347,6 +358,12 @@ excepted_tasks() {
     | select(.workspace_id as $w | any($ids[]; . == $w)) | (.cwd // "") | select(startswith($r))
     | ltrimstr($r) | split("/")[0]' <<<"$pj"
 }
+
+if [ -n "$PARK" ]; then
+  [ "$ALL" != 1 ] || die "--all refuses --park: a park record belongs to one task"
+  case "$PARK" in /*) ;; *) die "--park needs an absolute path, got: $PARK" ;; esac
+  [ -f "$PARK/AGENTS.md" ] || die "--park $PARK has no AGENTS.md (not a park record dir)"
+fi
 
 if [ "$ALL" = 1 ]; then
   [ -z "${1:-}" ] || die "--all takes no task name"
@@ -643,12 +660,27 @@ clone_blockers() {
     while IFS= read -r b; do
       [ -n "$b" ] || continue
       # A failing gh is not "no PRs": it cannot show there is no open one.
-      if ! open="$(cd "$c" && gh pr list --head "$b" --state all --json number,state \
-        --jq '[.[] | select(.state == "OPEN") | "#\(.number)"] | join(", ")' </dev/null 2>/dev/null)"; then
+      if ! open="$(cd "$c" && gh pr list --head "$b" --state all --json number,state,headRefOid \
+        --jq '.[] | select(.state == "OPEN") | "\(.number) \(.headRefOid)"' </dev/null 2>/dev/null)"; then
         echo "gh failed -- cannot check open PRs"
         break
       fi
-      [ -z "$open" ] || echo "open PR $open has its branch $b as head"
+      [ -n "$open" ] || continue
+      if [ -n "$PARK" ]; then
+        # Parking: an open PR at this branch's own head is the remote home.
+        local lsha pn poid differs=""
+        lsha="$(git -C "$c" rev-parse --verify --quiet "refs/heads/$b" 2>/dev/null || true)"
+        while read -r pn poid; do
+          [ -n "$pn" ] || continue
+          if [ "$poid" != "$lsha" ]; then
+            differs="$pn $poid"
+            break
+          fi
+        done <<<"$open"
+        [ -z "$differs" ] || echo "open PR #${differs%% *} head $(cut -c1-7 <<<"${differs#* }") differs from local HEAD $(cut -c1-7 <<<"$lsha") (branch $b)"
+      else
+        echo "open PR $(awk '{printf "%s#%s", (n++ ? ", " : ""), $1}' <<<"$open") has its branch $b as head"
+      fi
     done < <(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)
   fi
   return 0
@@ -788,8 +820,14 @@ for wt in "${worktrees[@]:-}"; do
           --json number,state,headRefOid,baseRefName \
           --jq '.[] | "\(.state) \(.number) \(.headRefOid) \(.baseRefName)"' 2>/dev/null)"; then
           reason="gh failed -- cannot check open PRs"
-        elif open_pr="$(awk '$1=="OPEN" {print; exit}' <<<"$prs")" && [ -n "$open_pr" ]; then
+        elif open_pr="$(awk '$1=="OPEN" {print; exit}' <<<"$prs")" && [ -n "$open_pr" ] && [ -z "$PARK" ]; then
           reason="open PR #$(awk '{print $2}' <<<"$open_pr") still has this branch as head"
+        elif [ -n "$PARK" ] && [ -n "$open_pr" ]; then
+          # Parking: an open PR at exactly our HEAD is the remote home.
+          park_diff="$(awk -v h="$head_sha" '$1=="OPEN" && $3 != h {print; exit}' <<<"$prs")"
+          if [ -n "$park_diff" ]; then
+            reason="open PR #$(awk '{print $2}' <<<"$park_diff") head $(awk '{print substr($3,1,7)}' <<<"$park_diff") differs from local HEAD ${head_sha:0:7}"
+          fi
         elif [ "$ahead" != "0" ]; then
           # Merged into the default branch: one merged into a stacked or
           # feature branch has not landed, and that branch may yet go.
@@ -1110,7 +1148,15 @@ if [ "$NO_WIF" = 1 ]; then
 elif [ ${#deferred[@]} -gt 0 ]; then
   :                                   # the reaper closes it with the task dir
 elif [ "$TASK_DIR_GONE" = 1 ] && command -v wif >/dev/null 2>&1; then
-  if [ "$DRY" = 1 ]; then
+  if [ -n "$PARK" ]; then
+    if [ "$DRY" = 1 ]; then
+      note "would mark wif stream $TASK parked (park:$PARK)"
+    elif wif_out="$(cd "$ROOT" && wif mark --stream "$TASK" -s parked --backing "park:$PARK" 2>&1)"; then
+      note "wif        : stream $TASK parked"
+    else
+      note "wif        : $(tr '\n' ' ' <<<"$wif_out")"
+    fi
+  elif [ "$DRY" = 1 ]; then
     note "would close wif stream $TASK"
   elif wif_out="$(cd "$ROOT" && wif mark --stream "$TASK" -s closed 2>&1)"; then
     note "wif        : stream $TASK closed"
@@ -1133,6 +1179,7 @@ if [ ${#deferred[@]} -gt 0 ] && [ "$DRY" != 1 ]; then
   [ "$KEEP_WORKSPACE" = 1 ] && reap_args+=(--keep-workspace)
   [ "$CLOSE_WORKSPACE" = 1 ] && reap_args+=(--close-workspace)
   [ "$NO_WIF" = 1 ] && reap_args+=(--no-wif)
+  [ -n "$PARK" ] && reap_args+=(--park "$PARK")
   echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) reaper spawned by pid $$ (cwd was $cwd_phys)" >>"$log"
   # Detach properly. A plain `( nohup … & )` leaves the forked subshell alive
   # holding our stdout/stderr, so a caller that pipes this script's output
