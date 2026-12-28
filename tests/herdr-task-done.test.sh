@@ -1050,6 +1050,117 @@ t_all_refuses_per_task_flags() {
   present "$ROOT/.worktrees-herdr/a/r"
 }
 
+# --- cases: --park ---------------------------------------------------------------
+
+# <dir>: a park record dir holding AGENTS.md.
+mk_park() { mkdir -p "$1" && echo "# park record" >"$1/AGENTS.md"; }
+
+# An open PR whose head is the worktree HEAD no longer keeps it under --park;
+# the wif stream is marked parked. A different head still keeps it; without
+# --park the same PR keeps it as before.
+t_park_open_pr_at_head_removed() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  git -C "$wt" push -q origin t1
+  pr 5 OPEN t1 "$sha"
+  mk_park "$C/park"
+  htd t1 --park "$C/park"
+  rc_is 0
+  gone "$wt"
+  gone "$ROOT/.worktrees-herdr/t1"
+  grep -qF -- "mark --stream t1 -s parked --backing park:$C/park" "$HTD_WIF_LOG" || fail "wif stream not parked"
+  has "wif        : stream t1 parked"
+}
+
+t_park_open_pr_head_differs_kept() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  git -C "$wt" push -q origin t1
+  pr 5 OPEN t1 0123456789abcdef0123456789abcdef01234567
+  mk_park "$C/park"
+  htd t1 --park "$C/park"
+  present "$wt"
+  has "open PR #5 head 0123456 differs from local HEAD ${sha:0:7}"
+  ! grep -qF -- "-s parked" "$HTD_WIF_LOG" || fail "wif stream parked with work kept"
+}
+
+t_park_absent_open_pr_still_kept() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  git -C "$wt" push -q origin t1
+  pr 5 OPEN t1 "$sha"
+  htd t1
+  present "$wt"
+  has "open PR #5 still has this branch as head"
+}
+
+t_park_refuses_bad_dir() {
+  new_case
+  mk_repo r
+  mk_wt t1 r t1 >/dev/null
+  htd t1 --park relative/dir
+  rc_is 1
+  has "--park needs an absolute path"
+  mkdir -p "$C/empty"
+  htd t1 --park "$C/empty"
+  rc_is 1
+  has "has no AGENTS.md"
+  mk_park "$C/park"
+  htd --all --park "$C/park"
+  rc_is 1
+  has "--all refuses --park"
+}
+
+t_park_dry_run_prints_would_mark() {
+  new_case
+  mk_repo r
+  local wt sha
+  wt="$(mk_wt t1 r t1)"
+  sha="$(commit_in "$wt" one)"
+  git -C "$wt" push -q origin t1
+  pr 5 OPEN t1 "$sha"
+  mk_park "$C/park"
+  htd t1 --park "$C/park" --dry-run
+  rc_is 0
+  present "$wt"
+  has "would mark wif stream t1 parked (park:$C/park)"
+  [ ! -s "$HTD_WIF_LOG" ] || fail "wif called in a dry run"
+}
+
+t_park_clone_open_pr_at_head() {
+  new_case
+  mk_repo r
+  local cl sha
+  cl="$(mk_clone t1 r)"
+  git -C "$cl" checkout -q -b feature
+  sha="$(commit_in "$cl" one)"
+  git -C "$cl" push -q origin feature
+  pr 11 OPEN feature "$sha"
+  mk_park "$C/park"
+  htd t1 --park "$C/park"
+  rc_is 0
+  gone "$cl"
+  pr 12 OPEN feature 0123456789abcdef0123456789abcdef01234567
+  # a second, different open PR on the same branch keeps it
+  cl="$(mk_clone t2 r)"
+  git -C "$cl" checkout -q -b feature
+  commit_in "$cl" two >/dev/null
+  git -C "$cl" push -q -f origin feature
+  htd t2 --park "$C/park"
+  present "$cl"
+  has "open PR #"
+  has "differs from local HEAD"
+}
+
 # --- runner --------------------------------------------------------------------
 
 if [ $# -gt 0 ]; then
